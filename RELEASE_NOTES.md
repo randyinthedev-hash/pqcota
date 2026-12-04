@@ -93,11 +93,14 @@ upgrading.
   results and the processing conditions (the ruleset version and the asset scope policy). When a node's set is loaded
   again under the same conditions, nothing new is stored and the existing observation is returned; the node's current
   snapshot does not move, so reloading an older result no longer makes it current. A unique index stops a second
-  observation with the same key even when two loads run at once.
+  observation with the same key even when two loads run at once; the load that loses rolls back and returns the
+  existing observation.
 - **Every load attempt is recorded,** created or reused, with what was checked for each result in that attempt: the
   signature received, whether it was verified, the mode (`key-list`, `collector-bound`, `node-bound` or `none`) and the
   fingerprint of the key that matched. Key values are never stored. A result first loaded unverified and later loaded
-  with a key file keeps one observation and two attempts with their own facts.
+  with a key file keeps one observation and two attempts with their own facts. When one load holds the same result
+  signed with two keys (an old and a new key during rotation), it is one source result, but the attempt keeps both
+  signatures and both key fingerprints.
 - **Reprocessing.** The same results under another ruleset or asset scope make a new observation, marked as a
   reprocessing of the first one with those results. The earlier observation is left as it was.
 - **Original observation time and load time are kept apart.** An observation shows its load time and, through its source
@@ -123,13 +126,16 @@ upgrading.
   - two results that differ only in an edge's `last_seen` share a snapshot, and each observation reads its own value;
   - an unverified load and a later verified load of the same results share one observation and keep two attempts with
     their own signature, mode and key fingerprint;
+  - the same result signed with two keys in one load, in either order, is one observation with one source result and
+    an unchanged `observed_count`, and each attempt keeps both signatures and both key fingerprints;
   - the same file twice in a load and a changed file order make no new observation and do not double `observed_count`;
   - the same CBOM loaded twice is one source result without a collector or a collection time;
   - after pruning, the deleted observations' links, attempts and unreferenced source results are gone, a reprocessing
     mark pointing at them is cleared, and loading their results again makes a new observation.
 
-  PostgreSQL only: two concurrent loads of the same set give one observation and both return it, and the unique index
-  alone stops a second row with the same key; a failure while storing source results leaves no snapshot, observation,
+  PostgreSQL only: two concurrent loads of the same set give one observation and both return it; with the node lock
+  skipped, two loads that both start writing still both succeed and return the same observation, the second through
+  the unique index; a failure while storing source results leaves no snapshot, observation,
   link or attempt; observations loaded the old way are listed with no source record. Command tests cover the two new
   query options, their refusal next to other options, and the table count of `-init-schema` (now 15).
 
