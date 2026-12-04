@@ -69,6 +69,100 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.21.0 — Each observation knows the results it came from (2026-12-04)
+
+**Goal** — tie every observation to the collection results it was made from, and make loading the same results again
+idempotent ([pqcota#9](https://github.com/randyinthedev-hash/pqcota/issues/9)). Until v0.20.0 an observation record held
+only a load time and a snapshot: which result files it came from, when they were originally collected, and whether a
+load was a repeat of an earlier one could not be told from the history. **The contract, the ruleset version, the
+content fingerprint rule and the signature are unchanged. The database gains four tables, four columns on the
+observation table and their indexes; nothing is changed or removed.** Run `pqcota-inventory -init-schema` after
+upgrading.
+
+### Built
+
+- **Source results.** Every load stores each accepted result once, identified by a hash rule and a hash:
+  `pqcota-result-canonical/v1` and the SHA-256 of the signed content (`sign.Canonical`, the same value the refusal
+  records use). The first copy received is kept, with its collector and its `collected_at` time. The signature is not
+  part of the hash, so the same content signed with another key is the same source result. Results from the CBOM path
+  have no collector and no collection time, and are stored as such.
+- **An observation is one node's set of results in one load.** The set has no duplicates: the same result file appearing
+  twice counts once, and the order of the files does not matter. The same list feeds both the normalization and the
+  observation key.
+- **Loading the same results again returns the existing observation.** An observation key is made from the set of source
+  results and the processing conditions (the ruleset version and the asset scope policy). When a node's set is loaded
+  again under the same conditions, nothing new is stored and the existing observation is returned; the node's current
+  snapshot does not move, so reloading an older result no longer makes it current. A unique index stops a second
+  observation with the same key even when two loads run at once.
+- **Every load attempt is recorded,** created or reused, with what was checked for each result in that attempt: the
+  signature received, whether it was verified, the mode (`key-list`, `collector-bound`, `node-bound` or `none`) and the
+  fingerprint of the key that matched. Key values are never stored. A result first loaded unverified and later loaded
+  with a key file keeps one observation and two attempts with their own facts.
+- **Reprocessing.** The same results under another ruleset or asset scope make a new observation, marked as a
+  reprocessing of the first one with those results. The earlier observation is left as it was.
+- **Original observation time and load time are kept apart.** An observation shows its load time and, through its source
+  results, the `collected_at` time of each result. Edge times such as `last_seen` stay in each stored result even when
+  snapshots fold.
+- **`pqcota-inventory -observations <node>`** lists a node's observations; **`-observation <seq>`** shows one
+  observation's source results and every load attempt with its signature checks. `pqcota-ingest` reports reused nodes
+  and duplicates on separate lines.
+- **Pruning removes the sources of the observations it deletes:** their links, their load attempts, and source results
+  that nothing else refers to. A kept observation marked as reprocessing a deleted one loses the mark. The retention
+  record counts what was removed. Reloading is recognized only while the observation is kept.
+- Everything for one node's observation is written in one transaction under the node's lock: source results, snapshot,
+  observation, links and the load attempt. A failure leaves none of them.
+- The rules are in the [inventory command reference](https://github.com/randyinthedev-hash/pqcota-inventory/blob/main/cmd/README.md#pqcota-ingest).
+- **Tests.** Each case runs on the in-memory store and on PostgreSQL:
+  - a set of two results gives one observation and two source results; loading it again returns the same observation,
+    with a second attempt, and an older set loaded again after a newer one leaves the newer snapshot current;
+  - another ruleset and another asset scope each make a new observation marked as a reprocessing, with the same source
+    hashes;
+  - a result with the same content and a new collection time makes a new observation on the same snapshot; in one load,
+    a node with new results gets a new observation while a node with carried-over results gets its old one back; one
+    new collector result among carried ones makes a new observation that links both;
+  - two results that differ only in an edge's `last_seen` share a snapshot, and each observation reads its own value;
+  - an unverified load and a later verified load of the same results share one observation and keep two attempts with
+    their own signature, mode and key fingerprint;
+  - the same file twice in a load and a changed file order make no new observation and do not double `observed_count`;
+  - the same CBOM loaded twice is one source result without a collector or a collection time;
+  - after pruning, the deleted observations' links, attempts and unreferenced source results are gone, a reprocessing
+    mark pointing at them is cleared, and loading their results again makes a new observation.
+
+  PostgreSQL only: two concurrent loads of the same set give one observation and both return it, and the unique index
+  alone stops a second row with the same key; a failure while storing source results leaves no snapshot, observation,
+  link or attempt; observations loaded the old way are listed with no source record. Command tests cover the two new
+  query options, their refusal next to other options, and the table count of `-init-schema` (now 15).
+
+### Fixed
+
+- **The same result loaded twice in one load counted its edges twice.** When a folder held the same result file twice,
+  normalization added the edges' `observed_count` together. This was there from v0.9.0, when edges of the same connection
+  began to be merged; before that the edge was listed twice. The set of results is now deduplicated first.
+
+### Compatibility
+
+- No change to the contract, the ruleset version, the content fingerprint rule or the signature. The database changes
+  are additions; observations written before v0.21.0 keep empty source columns and are listed as having no source
+  record. Nothing is filled in afterwards.
+- Run `pqcota-inventory -init-schema` after upgrading (as after every upgrade). The query commands refuse to start until
+  the new tables exist.
+- The ingest summary's `identical` count no longer includes reused nodes; they have their own line.
+- `pqcota-inventory` refuses to combine its query options (`-history`, `-snapshot`, `-diff`, `-topology`,
+  `-observations`, `-observation`) with each other.
+
+### Known limitations
+
+- **Reprocessing can move the current snapshot.** It is a load, and the current snapshot still follows the load order:
+  reprocessing an older set of results under a new ruleset can make that older state current again.
+- **Reloads are recognized only while the observation is kept.** After pruning, the same results make a new
+  observation.
+- **The hash rule depends on the signed fields.** If a contract change widens `sign.Canonical`, the rule version will
+  change and the same result will get a new identity.
+- **Collectors still do not fill `first_seen` and `last_seen`.** The stored results keep whatever was sent.
+- The other limitations of v0.20.0 are unchanged.
+
+---
+
 ## v0.20.0 — The inventory draws the connections it holds (2026-11-23)
 
 **Goal** — draw, from the central inventory, which node connected to which and through which app, without going back to
