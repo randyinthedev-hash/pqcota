@@ -115,6 +115,8 @@ upgrading.
 - Everything for one node's observation is written in one transaction under the node's lock: source results, snapshot,
   observation, links and the load attempt. A failure leaves none of them.
 - The rules are in the [inventory command reference](https://github.com/randyinthedev-hash/pqcota-inventory/blob/main/cmd/README.md#pqcota-ingest).
+- **Go toolchain.** The published programs are built with Go 1.26.11 (the `toolchain` line in `go.mod`), as in v0.20.0.
+  `govulncheck` found no vulnerabilities in the five repositories.
 - **Tests.** Each case runs on the in-memory store and on PostgreSQL:
   - a set of two results gives one observation and two source results; loading it again returns the same observation,
     with a second attempt, and an older set loaded again after a newer one leaves the newer snapshot current;
