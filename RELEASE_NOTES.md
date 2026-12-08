@@ -69,7 +69,7 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
-## v0.21.0 — Each observation knows the results it came from (2026-12-04)
+## v0.21.0 — Each observation knows the results it came from (2026-12-08)
 
 **Goal** — tie every observation to the collection results it was made from, and make loading the same results again
 idempotent ([pqcota#9](https://github.com/randyinthedev-hash/pqcota/issues/9)). Until v0.20.0 an observation record held
