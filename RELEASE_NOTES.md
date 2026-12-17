@@ -69,6 +69,91 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.22.0 — A stored source result can be written out and checked (2026-12-17)
+
+**Goal** — let the source results that v0.21.0 began to keep be written out of the history, so that where an
+observation came from can be followed and reproduced outside pqcota. Alongside: correct wording that read as if
+OpenSSL provider injection stopped at 3.4, and build with Go 1.26.12 and `golang.org/x/net` v0.64.0, which fix two
+reported vulnerabilities. **The contract, the ruleset version, the content fingerprint rule, the signature and the
+database schema are unchanged.**
+
+### Built
+
+- **`pqcota-inventory -source-result <hash rule>:<hash> -out <file>`** writes one stored source result to a file. Give
+  the hash rule and the full hash as `-observation` shows them. `-part` picks what is written:
+  - `result` (default): the whole result as JSON, with its envelope, CBOM, raw capture, connections and signature;
+  - `cbom`: the CycloneDX body byte for byte. For a CBOM loaded with `pqcota-cbom-ingest <file> <node>`, it is the
+    file that was loaded;
+  - `raw`: the raw capture byte for byte, with its format (`raw_format`) given on standard error.
+- **The hash is checked before anything is written, for every part.** The stored result as a whole has to hash to the
+  hash asked for; `cbom` and `raw` are checked through the whole result too. Only the rule
+  `pqcota-result-canonical/v1` is checked, and an unknown rule is refused before the database is opened. If the check
+  fails, no file is created and the status is 1.
+- **The signature in the file is the one on the first copy received.** A result loaded again may arrive with another
+  signature; those signatures, and whether each was verified, stay in each load attempt (`-observation`), and the file
+  does not stand for them.
+- If the part asked for is empty (a capture with connections only has no CBOM), or the file already exists, nothing is
+  written and the status is 1. A malformed reference, a missing `-out`, or another query option alongside stops with
+  status 2 before connecting. The bytes are never printed to the terminal.
+- **`-observation` shows the full 64-character hash** of each source result, so it can be passed on as it is.
+- A CBOM kept with `pqcota-cbom-ingest --source-evidence` is not a source result; `pqcota-source-evidence --input`
+  already writes those out. Generating a new CycloneDX document from the inventory is not part of this release.
+- The rules are in the [inventory command reference](https://github.com/randyinthedev-hash/pqcota-inventory/blob/main/cmd/README.md#pqcota-inventory).
+- **Go toolchain and dependencies.** The published programs are built with **Go 1.26.12** (the `toolchain` line in
+  `go.mod`) and `golang.org/x/net` **v0.64.0**. They fix GO-2026-7051 (excessive resource use when converting a long
+  host name with IDNA) and GO-2026-7052 (excessive CPU use in `ReverseProxy` when forwarding many trailers). With
+  Go 1.26.11 and `x/net` v0.62.0, `govulncheck` reported both in all five repositories, through call paths starting
+  at `fmt.Fprintf` and `exec.Command`; whether those paths can be reached in practice was not examined. `x/sys`
+  v0.50.0, `x/text` v0.44.0 and `x/sync` v0.25.0 were raised with `x/net`. `govulncheck` now finds no vulnerabilities
+  in the five repositories.
+- **Tests.** Each case runs on the in-memory store, and the command cases also on PostgreSQL:
+  - each part written from a collector result loaded twice matches what was stored: the result hashes to its hash and
+    keeps the first copy's signature, the CBOM and the raw capture are byte for byte;
+  - an external CBOM, CycloneDX 1.6 and 1.7, comes back as the file that was loaded;
+  - an empty part, a missing hash, a hash from another organization and an unknown hash rule write nothing;
+  - a stored result changed in its CBOM, its raw format or its node is refused for all three parts, while a changed
+    signature passes, because the hash does not cover it; with the check left only on `result`, the `cbom` and `raw`
+    cases fail;
+  - an existing file is left as it was (status 1), and argument errors stop with status 2 before connecting;
+  - PostgreSQL and the in-memory store write the same bytes, and the hash shown by `-observation` writes the result out.
+
+  Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`. **Two things were not built in
+  that check:** the Java sidecar (`collector.jar`), because the container had no `javac` (the release workflow builds
+  it), and the demo image (`demo/Dockerfile`, now on `golang:1.26.12`).
+
+### Fixed
+
+- **Wording put an upper limit of OpenSSL 3.4 on provider injection.** The header of a generated provider-injection
+  fragment said `OpenSSL 3.0-3.4 provider injection`, and the supported-systems table, the migration primer, the
+  provisioning examples, the demo and the contract comment split "3.5+: a configuration fragment only, 3.0–3.4: a
+  provider". The generator never reads the OpenSSL version: a plan choosing `PROVIDER_INJECT` for a 3.5+ node got the
+  same fragment, under a header that named 3.0–3.4. OpenSSL has had the provider interface since 3.0, so on 3.5+ a
+  provider is still how to add what the built-in one lacks (other algorithms, the FIPS module, an HSM). The header now
+  says `OpenSSL 3.0+ provider injection` and the documents say when each applies. Nothing generated behaves
+  differently. This was there from v0.1.0. The demo's real-provider stage still picks a 3.0–3.4 node, and now says
+  why: its before-and-after count of ML-KEM algorithms has to start from zero.
+
+### Compatibility
+
+- No change to the contract, the ruleset version, the content fingerprint rule, the signature or the database schema.
+- The first line of a generated OpenSSL provider-injection fragment changes (a comment). Anything that compares
+  generated fragments byte for byte will see it.
+- `-observation` prints full hashes in its source-result table, so those lines are longer.
+- `pqcota-inventory` refuses `-source-result` next to its other query options, and `-part` or `-out` without it.
+
+### Known limitations
+
+- **One source result at a time.** There is no option to write out every source result of an observation.
+- **The `result` file is not the bytes that were received.** The store keeps results as JSON, so key order and spacing
+  differ; the result, and its hash, are the same.
+- **The hash does not cover the signature,** so the check does not show that the stored signature is unchanged.
+- Results loaded before v0.21.0 were not kept, and pruning removes the source results of the observations it deletes;
+  those cannot be written out.
+- The other limitations of v0.21.0 are unchanged.
+
+---
+
 ## v0.21.0 — Each observation knows the results it came from (2026-12-08)
 
 **Goal** — tie every observation to the collection results it was made from, and make loading the same results again
