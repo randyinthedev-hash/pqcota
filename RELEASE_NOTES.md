@@ -69,6 +69,88 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.23.0 — A stored snapshot can be exported as CycloneDX (2026-12-17)
+
+**Goal** — hand what pqcota observed on a node to tools outside pqcota as a standard CycloneDX 1.6 document, built
+from one stored snapshot chosen by name, without adding anything that was not observed. v0.22.0 let the received
+source results be written out as they were; this release builds a new document from the inventory. **The contract,
+the ruleset version, the content fingerprint rule, the signature and the database schema are unchanged.**
+
+### Built
+
+- **`pqcota-inventory -cbom <node>[@<snapshot id>] -out <file>`** writes one stored snapshot as a CycloneDX 1.6
+  document. The node alone means its current snapshot; `<node>@<snapshot id>` means that snapshot. How it was chosen
+  is recorded in the document. One document is one snapshot of one node: snapshots of different nodes were stored at
+  different times, and a document has one timestamp.
+- **What goes in:**
+  - each OpenSSL, JCA or CNG finding as a `library` component. Its version only if it was observed; an OpenSSL path
+    also as `evidence.occurrences`;
+  - each app key on a finding as an `application` component that `dependsOn` that library. It stands for the app key,
+    not a process, and the document says so;
+  - each algorithm the CNG listed as a `cryptographic-asset` component under its CNG name, one per library that
+    listed it, which that library `provides`. `primitive` is set only when the CNG class settles it; `cipher` and
+    `rng` are left without one, and the class is kept as a property;
+  - verdicts (readiness, FIPS, remediation), detection method and evidence strength as `pqcota:` properties only;
+  - in `metadata`: the node, snapshot id, when the snapshot was stored, ruleset, content fingerprint, completeness,
+    the count of assets excluded by scope, and each observation of this snapshot with its source results and their
+    original observation times. `metadata.timestamp` is the export time.
+- **Only relations a collector observed are made.** No algorithm-use relation comes from matching app keys. The
+  algorithms of OpenSSL and JCA are not exported, because the inventory does not keep them per library.
+- **What is not exported is counted:** observed communication edges, and findings whose runtime was not identified
+  (they keep no component name; their source result can be written out with `-source-result`).
+- The document is checked with the same check as a received CBOM before it is written, and only a new file is
+  written. A missing node or snapshot, a snapshot of another node, or an existing file gives status 1 and no file; a
+  malformed target, a missing `-out`, `-part`, or another query option alongside gives status 2 before connecting.
+- The rules are in the [inventory command reference](https://github.com/randyinthedev-hash/pqcota-inventory/blob/main/cmd/README.md#pqcota-inventory).
+- **Go toolchain.** The published programs are built with Go 1.26.12 and `golang.org/x/net` v0.64.0, as in v0.22.0.
+  `govulncheck` found no vulnerabilities in the five repositories.
+- **Tests.** The generator is tested on its own and the command on the in-memory store and on PostgreSQL:
+  - an OpenSSL library with and without a version and path, a JCA chain, a CNG library and its algorithms;
+  - a library shared by two applications, each of which `dependsOn` it, and no application for a library without an
+    app key;
+  - CNG `rng` is not exported as `drbg`; the same algorithm name reported by two CNG findings with different classes
+    and providers stays two components, each provided by its own library, whatever the input order;
+  - edges and unnamed findings are counted and not listed; verdicts stay properties; times are kept apart; an
+    observation loaded before v0.21.0 says it has no source record;
+  - the same input gives the same bytes; every `bom-ref` is unique and every dependency points inside the document;
+  - the current and a named snapshot, a snapshot of another node, a missing node or snapshot, an existing file and
+    argument errors; PostgreSQL and the in-memory store give the same document apart from times.
+
+  Generated documents (OpenSSL, JCA, CNG, an empty snapshot, a mixed one, and a real `pqcota-nodescan` result
+  collected next to nginx) passed the official CycloneDX 1.6 JSON schema (`bom-1.6.schema.json` with its `spdx` and
+  `jsf` references, from the CycloneDX specification repository at the `1.6` commit), with no duplicate `bom-ref` and
+  no dependency pointing outside the document. The schema does not check those two; the tests do.
+
+  Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`. The Java sidecar
+  (`collector.jar`) was not built in that check, because the container had no `javac`; the release workflow builds
+  it. **The demo image (`demo/Dockerfile`) was not built.**
+
+### Fixed
+
+- **The inventory command reference did not say that `-source-result` argument errors exit with status 2.** The
+  release notes of v0.22.0 did, and the released program behaved so. The reference now says it, in English and
+  Korean. This was there from v0.22.0.
+
+### Compatibility
+
+- No change to the contract, the ruleset version, the content fingerprint rule, the signature or the database schema.
+- `pqcota-inventory` refuses `-cbom` next to its other query options. `-out` now also goes with `-cbom`; `-part`
+  still goes only with `-source-result`.
+
+### Known limitations
+
+- **One node and one snapshot per run.** There is no option to export several nodes at once.
+- **Communication edges are not exported,** and neither are source-evidence locations.
+- **Algorithms are exported only for CNG.** For OpenSSL and JCA the inventory keeps no algorithm list per library.
+- **An application component is an app key.** Several processes can share one key, so it is not one process.
+- **Each export is checked only with pqcota's own CBOM check,** which looks at the format and spec version. The
+  official schema was checked on generated samples before release, not on every export.
+- **The exported document is not signed.**
+- The other limitations of v0.22.0 are unchanged.
+
+---
+
 ## v0.22.0 — A stored source result can be written out and checked (2026-12-17)
 
 **Goal** — let the source results that v0.21.0 began to keep be written out of the history, so that where an
