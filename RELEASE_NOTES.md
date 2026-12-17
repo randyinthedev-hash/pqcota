@@ -118,9 +118,28 @@ database schema are unchanged.**
   - PostgreSQL and the in-memory store write the same bytes, and the hash shown by `-observation` writes the result out.
 
   Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
-  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`. **Two things were not built in
-  that check:** the Java sidecar (`collector.jar`), because the container had no `javac` (the release workflow builds
-  it), and the demo image (`demo/Dockerfile`, now on `golang:1.26.12`).
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`. The Java sidecar
+  (`collector.jar`) was not built in that check, because the container had no `javac`; the release workflow built it,
+  and the published JAR passed the checks below. **The demo image (`demo/Dockerfile`, now on `golang:1.26.12`) was not
+  built.**
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.22.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - `collector.jar` carries v0.22.0, the pqcota-discovery tag commit and `dirty=false`;
+  - the commits in the manifest equal the `v0.22.0` tag commits of the five repositories, and rebuilding the tag gave
+    the same SHA-256 for all 46 programs;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.22.0` and
+    the commit taken from the tag; a copy with one byte changed, another tag and another commit were rejected.
+
+  The released `pqcota-inventory`, whose SHA-256 matched the manifest, was run against PostgreSQL. A signed
+  `pqcota-nodescan` result with a CBOM and a raw capture was loaded three times, the third time with only its signature
+  changed, and stayed one observation and one source result. Written out with the hash `-observation` showed, `result`
+  had the same content and the first copy's signature, and loading it again was recognized as the same result; `cbom`
+  and `raw` were byte for byte, and each file's SHA-256 matched the one given on standard error. A CBOM loaded with
+  `pqcota-cbom-ingest` came back as the file loaded. An empty CBOM and an empty raw capture, a missing hash, an unknown
+  hash rule (refused before connecting) and an existing file gave status 1, argument errors status 2, and a stored
+  result changed in the database was refused for all three parts. None of these left a file.
 
 ### Fixed
 
