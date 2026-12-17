@@ -109,7 +109,9 @@ the ruleset version, the content fingerprint rule, the signature and the databas
   - a library shared by two applications, each of which `dependsOn` it, and no application for a library without an
     app key;
   - CNG `rng` is not exported as `drbg`; the same algorithm name reported by two CNG findings with different classes
-    and providers stays two components, each provided by its own library, whatever the input order;
+    and providers stays two components, each provided by its own library, whatever the input order. An algorithm's
+    `bom-ref` is a hash of the finding, name, class and provider list, so names such as `A` and `A#2`, or one provider
+    named `P1,P2` and two named `P1` and `P2`, never share one;
   - edges and unnamed findings are counted and not listed; verdicts stay properties; times are kept apart; an
     observation loaded before v0.21.0 says it has no source record;
   - the same input gives the same bytes; every `bom-ref` is unique and every dependency points inside the document;
