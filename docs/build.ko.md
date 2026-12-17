@@ -54,7 +54,7 @@ gh attestation verify pqcota-linux-amd64/pqcota-nodescan \
   pqcota-linux-amd64/pqcota-nodescan --version
   ```
 
-  한 줄을 냅니다. 예를 들면 `pqcota-nodescan v0.21.0 (go1.26.11 linux/amd64)`이고, 다른 일은 하지 않습니다. 키를 읽지 않고 데이터베이스에 붙지 않습니다. 릴리스가 아닌 빌드는 `not a release build`라고 적고, 무엇으로 빌드했는지 밝힙니다. 이 줄에는 커밋이 없습니다.
+  한 줄을 냅니다. 예를 들면 `pqcota-nodescan v0.21.0 (go1.26.12 linux/amd64)`이고, 다른 일은 하지 않습니다. 키를 읽지 않고 데이터베이스에 붙지 않습니다. 릴리스가 아닌 빌드는 `not a release build`라고 적고, 무엇으로 빌드했는지 밝힙니다. 이 줄에는 커밋이 없습니다.
 - **릴리스의 Go 프로그램, 모듈 해시까지**(`go version -m`에는 Go가 필요합니다. 파일을 읽기만 하고 실행하지 않습니다):
 
   ```bash
@@ -83,7 +83,7 @@ gh attestation verify pqcota-linux-amd64/pqcota-nodescan \
 
 **빌드하려면**
 
-- Go 1.26.4 이상. 공식 CI와 릴리스는 Go 1.26.11(`go.mod`의 `toolchain` 줄)로 빌드합니다. 내 컴퓨터에서 어느 Go를 쓰는지는 `GOTOOLCHAIN` 설정에 따릅니다. 기본값에서는 1.26.11보다 낮은 Go가 1.26.11을 받고, `GOTOOLCHAIN=local`이면 설치된 Go를 그대로 씁니다.
+- Go 1.26.4 이상. 공식 CI와 릴리스는 Go 1.26.12(`go.mod`의 `toolchain` 줄)로 빌드합니다. 내 컴퓨터에서 어느 Go를 쓰는지는 `GOTOOLCHAIN` 설정에 따릅니다. 기본값에서는 1.26.12보다 낮은 Go가 1.26.12을 받고, `GOTOOLCHAIN=local`이면 설치된 Go를 그대로 씁니다.
 - Git, `make`, POSIX 셸(아래 명령은 POSIX 셸 기준으로 적었습니다).
 - `buf`, `protoc-gen-go`, `protoc-gen-go-grpc`: **protobuf 계약을 바꿀 때만** 필요합니다(`pqcota-common`에서). 생성된 Go 코드는 커밋되어 있으므로 일반 빌드에는 필요 없습니다. `buf`는 따로 설치하고(<https://buf.build/docs/installation>), `make tools`는 두 플러그인만 설치합니다.
 - JDK 11 이상, **선택 사항**이며 Java attach 사이드카를 빌드할 때만 필요합니다. 없으면 그 단계는 건너뜁니다.

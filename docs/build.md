@@ -54,7 +54,7 @@ The same command works for an archive, `collector.jar`, the manifest and `SHA256
   pqcota-linux-amd64/pqcota-nodescan --version
   ```
 
-  It prints one line, for example `pqcota-nodescan v0.21.0 (go1.26.11 linux/amd64)`, and does nothing else: it reads no key and opens no database. A build that is not a release says `not a release build` and says what it was built from. The line carries no commit.
+  It prints one line, for example `pqcota-nodescan v0.21.0 (go1.26.12 linux/amd64)`, and does nothing else: it reads no key and opens no database. A build that is not a release says `not a release build` and says what it was built from. The line carries no commit.
 - **A Go program from a release, with module hashes** (`go version -m` needs Go installed; it only reads the file and does not run it):
 
   ```bash
@@ -83,7 +83,7 @@ Privileges and environment variables for running the collectors on a system are 
 
 **To build**
 
-- Go 1.26.4 or newer. The official CI and releases build with Go 1.26.11 (the `toolchain` line in `go.mod`). Which Go your own machine uses follows your `GOTOOLCHAIN` setting: by default a Go older than 1.26.11 downloads 1.26.11, and `GOTOOLCHAIN=local` keeps the one installed.
+- Go 1.26.4 or newer. The official CI and releases build with Go 1.26.12 (the `toolchain` line in `go.mod`). Which Go your own machine uses follows your `GOTOOLCHAIN` setting: by default a Go older than 1.26.12 downloads 1.26.12, and `GOTOOLCHAIN=local` keeps the one installed.
 - Git, `make` and a POSIX shell (the commands below are written for one).
 - `buf`, `protoc-gen-go` and `protoc-gen-go-grpc`, **only when you change a protobuf contract** (in `pqcota-common`). The generated Go code is committed, so a plain build does not need them. `buf` is installed separately (<https://buf.build/docs/installation>); `make tools` installs only the two plugins.
 - A JDK 11 or newer, **optional**, only to build the Java attach sidecar. Without it that step is skipped.
