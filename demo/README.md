@@ -59,7 +59,7 @@ DEMO_REAL_PROVIDER=1 ./demo/scripts/demo.sh
 
 One thing an empty file cannot show: **whether the config and staging the tool produced really create cryptographic capability.** Turning this variable on builds a real oqsprovider (liboqs + oqs-provider) on the same base as the nodes and checks that last inch. The first run takes a few minutes to build; the image is reused from then on.
 
-The target is not pay-db but a node observed in the inventory as OpenSSL 3.0–3.4 — a provider is an OpenSSL 3 concept, so there is nowhere to put it on a 1.1.1 node. The same L2/L3 output stages and activates it, and then:
+The target is not pay-db but a node observed in the inventory as OpenSSL 3.0–3.4 — a provider is an OpenSSL 3 concept, so there is nowhere to put it on a 1.1.1 node, and OpenSSL 3.5+ already has ML-KEM built in, so the count below would not start from zero. The same L2/L3 output stages and activates it, and then:
 
 | | What you see |
 |---|---|

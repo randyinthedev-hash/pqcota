@@ -292,9 +292,10 @@ fi  # PNODE 가드 끝
 # 못 보인다: **도구가 낸 조각이 그 노드의 OpenSSL에 실제로 PQC 능력을 만드는가.**
 # DEMO_REAL_PROVIDER=1이면 실물 oqsprovider를 빌드해 그 한 칸까지 확인한다(빌드가 수 분 걸려 기본 꺼짐).
 #
-# 대상은 6/6의 PNODE가 아니다 — 넣을 자리가 있는 노드는 **OpenSSL 3.0–3.4**뿐이다.
-# 1.1.1엔 provider라는 개념이 없고, 3.5+는 ML-KEM이 네이티브라 조치가 CONFIG_ONLY로 갈린다
-# (pkg/provisioning/openssl.go). 인벤토리에서 그 대역을 관측한 노드를 고르고, 없으면 생략한다(§2.5).
+# 대상은 6/6의 PNODE가 아니다 — 전후 차이를 잴 수 있는 노드는 **OpenSSL 3.0–3.4**뿐이다.
+# 1.1.1엔 provider라는 개념이 없고, 3.5+는 ML-KEM이 이미 들어 있어 아래 측정(ML-KEM 개수)이 0에서
+# 시작하지 않는다. provider 주입 자체는 3.5+에서도 된다(생성기는 판을 보지 않는다, pkg/provisioning/openssl.go).
+# 인벤토리에서 그 대역을 관측한 노드를 고르고, 없으면 생략한다(§2.5).
 BAND="f->'openssl'->>'version' ~ '^3\.[0-4]([.]|$)'"
 if [ "${DEMO_REAL_PROVIDER:-0}" = "1" ]; then
 echo
@@ -302,7 +303,7 @@ echo "▶ (optional) real provider check — remediate → re-observe → invent
 RNODE=$(pg -tAc "select s.node_id from pqcota_snapshots s, jsonb_array_elements(s.findings) f
   where s.org='$ORG' and $BAND order by s.seq desc limit 1" | tr -d '[:space:]')
 if [ -z "$RNODE" ]; then
-  echo "   (no node observed with OpenSSL 3.0-3.4, so this is skipped — that band is where provider injection belongs)"
+  echo "   (no node observed with OpenSSL 3.0-3.4, so this is skipped — the check needs a node whose OpenSSL has no ML-KEM before the provider goes in)"
 else
 RFID=$(pg -tAc "select f->>'id' from pqcota_snapshots s, jsonb_array_elements(s.findings) f
   where s.org='$ORG' and s.node_id='$RNODE' and $BAND order by s.seq desc, f->>'id' limit 1" | tr -d '[:space:]')

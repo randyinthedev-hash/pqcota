@@ -105,7 +105,7 @@ An abbreviated demo result (assets shortened; every connection of the demo is sh
 
 | | Observe | Generate a change |
 |---|---|---|
-| **OpenSSL on Linux** | ✅ | ✅ OpenSSL 3.5+: a configuration fragment only. 3.0–3.4: staging a provider module that you supply, plus a configuration fragment. 1.1.1 and older: nothing is generated; replacing the library is a manual step and the output says so |
+| **OpenSSL on Linux** | ✅ | ✅ OpenSSL 3.5+: a configuration fragment only, since the hybrid group is built in. OpenSSL 3.0+: staging a provider module that you supply, plus a configuration fragment; on 3.5+ too, when you need what the built-in provider lacks. 1.1.1 and older: nothing is generated; replacing the library is a manual step and the output says so |
 | **Java (JCA)** | ✅ Linux, and Windows machines that have a JDK | ✅ on **Linux** targets. JDK 24+: a `java.security` fragment only, and it keeps a classical group alongside. JDK 8+: staging a provider library plus a registration fragment. Older, end-of-life JDKs: nothing is generated; a JDK upgrade is required |
 | **Windows (CNG)** | ✅ | ❌ not yet |
 | **Network connections** | ✅ Linux | not applicable |

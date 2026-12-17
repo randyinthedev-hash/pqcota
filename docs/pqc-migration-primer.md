@@ -80,11 +80,11 @@ grade totals: 🟢 2 · 🔴 2 · ⚪ 0
 
 **pqcota gives you:** the facts for the decision, and a description of what it can generate for each situation. It does not rank, score or recommend. There is no risk rating by design, because once the tool decides for you, "🔴 is an observation, not a verdict" stops being true.
 
-**What it can generate depends on the runtime and version.** The table below applies the [supported systems](../README.md#supported-systems) to the example systems as an illustration of the choices. **It is not the plan the demo runs.** The default demo generates a provider-injection action for `pay-db` and places an *empty* test module there, only to show the delivery path; that module adds no cryptography. The optional real-provider stage (`DEMO_REAL_PROVIDER=1`) picks a node observed with OpenSSL 3.0 to 3.4, which is `web-gw` in the default topology, and installs a real provider.
+**What it can generate depends on the runtime and version.** The version sets what is possible, and the plan chooses among it. The table below applies the [supported systems](../README.md#supported-systems) to the example systems as an illustration of the choices. **It is not the plan the demo runs.** The default demo generates a provider-injection action for `pay-db` and places an *empty* test module there, only to show the delivery path; that module adds no cryptography. The optional real-provider stage (`DEMO_REAL_PROVIDER=1`) picks a node observed with OpenSSL 3.0 to 3.4, which is `web-gw` in the default topology, and installs a real provider.
 
 | Situation in the example | What pqcota can generate |
 |---|---|
-| OpenSSL 3.5+ (the OpenSSL on `pay-app`) | A configuration fragment only |
+| OpenSSL 3.5+ (the OpenSSL on `pay-app`) | A configuration fragment only, because the hybrid group is built in. If you need something the built-in provider lacks, staging a provider module is available too, as in the next row |
 | OpenSSL 3.0 to 3.4 (`web-gw`) | A configuration fragment, plus staging a provider module **that you supply** |
 | OpenSSL 1.1.1 and older (`pay-db`) | Nothing. Configuration cannot add post-quantum algorithms there; replacing the library is a manual step and the output says so |
 | SSH (`pay-db`) | Not covered by these actions. The demo's explanation is that the OpenSSH on that system offers no post-quantum key exchange |
