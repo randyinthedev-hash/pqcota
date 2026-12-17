@@ -125,8 +125,34 @@ the ruleset version, the content fingerprint rule, the signature and the databas
 
   Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
   included), `go test` in the five repositories against PostgreSQL, and `govulncheck`. The Java sidecar
-  (`collector.jar`) was not built in that check, because the container had no `javac`; the release workflow builds
-  it. **The demo image (`demo/Dockerfile`) was not built.**
+  (`collector.jar`) was not built in that check, because the container had no `javac`; the release workflow built
+  it, and the published JAR passed the checks below.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.23.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.23.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.23.0, the pqcota-discovery tag commit and `dirty=false`; the release workflow built it;
+  - all 54 files (8 assets and the 46 programs inside them) passed attestation verification against the repository,
+    the release workflow, `refs/tags/v0.23.0` and the tag commit `876e59d`. For six representative files, a copy with
+    one byte changed, the `v0.22.0` tag and the `v0.22.0` commit were each refused.
+- **`-cbom` with the released programs** (`pqcota-inventory`, `pqcota-ingest` and `pqcota-nodescan` from
+  `pqcota-ctl-linux-amd64`, their SHA-256 matching the manifest), against PostgreSQL 16:
+  - two real `pqcota-nodescan` results for one node, collected next to nginx and next to haproxy. The node alone
+    exported the second snapshot as `current`, with only the second result's hash. `<node>@<first snapshot>` exported
+    the first as `named`, with only the first result's hash and the same components as when it was current;
+  - the collector left the version of `libssl.so.3` empty, and the document has no version for it; `libcrypto.so.3`
+    keeps `3.5.8`. Each application `dependsOn` both libraries;
+  - CNG input loaded with the released `pqcota-ingest`: a real Windows 11 enumeration of 50 algorithms gave no
+    `primitive` for its three `rng` and nine `cipher` entries, and no `drbg` anywhere. `A`, `A`, `A#2` and two `B`
+    with different providers gave five algorithm components with five different `bom-ref`s, each provided by the CNG
+    library, and the same components when loaded in reverse order;
+  - all six documents passed the official CycloneDX 1.6 schema, with no duplicate `bom-ref` and no dependency pointing
+    outside the document;
+  - a missing node, a missing snapshot, a snapshot of another node and an existing file gave status 1 and left no file
+    (the existing file unchanged); six argument errors gave status 2 without reaching the database.
+- **Demo image** (`demo/Dockerfile`): not built.
 
 ### Fixed
 
