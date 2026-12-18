@@ -130,6 +130,36 @@ narrower: connections with the same negotiated group and cipher.
 
   Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
   included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.26.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.26.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.26.0, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.26.0` and
+    the tag commit `3a99907`. For six representative files, a copy with one byte changed, the `v0.25.0` tag and the
+    `v0.25.0` commit were each refused;
+  - the earlier `-cbom` checks passed again with the released programs.
+- **The released collector, in one capture window** (`pqcota-netcap` of v0.26.0 and of v0.25.0, their SHA-256 matching
+  each release's manifest, run together on both nodes):
+  - nginx and `openssl s_client` opened ten connections. The client held 6 to the TLS 1.3 port, 2 to the TLS 1.2 port
+    and 2 to the HelloRetryRequest port, counted with `netstat`;
+  - on both nodes, v0.26.0 wrote three records of 2 for the three results on the first port, where v0.25.0 wrote one
+    record of 6. It wrote the TLS 1.2 record with the cipher code `0xc02b` and no group, where v0.25.0 left the cipher
+    out;
+  - the HelloRetryRequest happened (two ClientHellos and two ServerHellos in the client's message log), and the record
+    has the group and cipher of the final ServerHello (`X25519MLKEM768`, `TLS_AES_256_GCM_SHA384`);
+  - per port, the counts of the records add up to the connections `netstat` showed; no conflict was reported.
+- **The released ingest and inventory** (their SHA-256 matching the manifest) loaded the v0.25.0 result and then the
+  v0.26.0 result for the same nodes:
+  - one change point per node;
+  - `-diff` showed the TLS 1.2 record without a cipher as removed, the two results v0.25.0 had folded and the TLS 1.2
+    record with its cipher as added, and the remaining record as a count change (×6 → ×2);
+  - `-cbom` wrote five `protocol` components per node, and both documents passed the official CycloneDX 1.6 schema with
+    no duplicate `bom-ref` and no dependency pointing outside the document.
+  - A conflict on one connection tuple, and a connection that ended after a HelloRetryRequest, were not produced with
+    real TLS; they were checked in the unit tests only.
 
 ### Fixed
 
