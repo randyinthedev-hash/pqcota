@@ -123,3 +123,71 @@ jobs:
       - name: test
         working-directory: pqcota
         run: go test ./... -count=1
+
+  # 릴리스가 내는 리눅스 묶음 둘(노드 collector, 컨트롤러 CLI)을 amd64·arm64로 정적 빌드한다. `make all`은 호스트·linux/amd64·
+  # windows/amd64만 빌드하므로, arm64는 태그를 찍고 릴리스 워크플로가 돌 때에야 처음 빌드됐다. 이 작업이 그 전에 잡는다.
+  # 목록은 release.yml의 「collector 정적 빌드 (리눅스)」·「컨트롤러 CLI 정적 빌드 (리눅스)」와 같다. 다른 점은 형제 리포를
+  # 태그 모듈이 아니라 옆 폴더(replace)로 읽는 것뿐이다. 작업 이름 `cross-build (amd64)`·`(arm64)`는 main의 필수 검사다.
+  cross-build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: randyinthedev-hash/pqcota
+          ref: ${{ inputs.caller == 'pqcota' && inputs.ref || '' }}
+          path: pqcota
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: randyinthedev-hash/pqcota-common
+          ref: ${{ inputs.caller == 'pqcota-common' && inputs.ref || '' }}
+          path: pqcota-common
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: randyinthedev-hash/pqcota-inventory
+          ref: ${{ inputs.caller == 'pqcota-inventory' && inputs.ref || '' }}
+          path: pqcota-inventory
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: randyinthedev-hash/pqcota-discovery
+          ref: ${{ inputs.caller == 'pqcota-discovery' && inputs.ref || '' }}
+          path: pqcota-discovery
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: randyinthedev-hash/pqcota-provisioning
+          ref: ${{ inputs.caller == 'pqcota-provisioning' && inputs.ref || '' }}
+          path: pqcota-provisioning
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: pqcota/go.mod
+          cache: true
+          cache-dependency-path: pqcota/go.sum
+
+      - name: 리눅스 묶음 정적 빌드 (${{ matrix.goarch }})
+        working-directory: pqcota
+        env:
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -eu
+          B=github.com/randyinthedev-hash
+          CGO_ENABLED=0 GOOS=linux go build -trimpath -o "dist/node/" \
+            $B/pqcota-discovery/cmd/pqcota-nodescan \
+            $B/pqcota-discovery/cmd/pqcota-netcap \
+            $B/pqcota-discovery/cmd/pqcota-jvmscan
+          CGO_ENABLED=0 GOOS=linux go build -trimpath -o "dist/ctl/" \
+            $B/pqcota-common/cmd/... $B/pqcota-discovery/cmd/... $B/pqcota-inventory/cmd/... $B/pqcota-provisioning/cmd/...
+          bad=0
+          for f in dist/node/* dist/ctl/*; do
+            file "$f" | grep -q 'statically linked' || { echo "✗ $f: 정적 링크가 아니다"; bad=1; }
+          done
+          echo "node $(ls dist/node | wc -l), ctl $(ls dist/ctl | wc -l) ($GOARCH)"
+          exit $bad
