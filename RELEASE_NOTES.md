@@ -152,7 +152,9 @@ the ruleset version, the content fingerprint rule, the signature and the databas
     outside the document;
   - a missing node, a missing snapshot, a snapshot of another node and an existing file gave status 1 and left no file
     (the existing file unchanged); six argument errors gave status 2 without reaching the database.
-- **Demo image** (`demo/Dockerfile`): not built.
+- **Demo image** (`demo/Dockerfile`, checked after publishing): built from the five `v0.23.0` tags, and the demo ran
+  from start to end (`up.sh`, `demo.sh`, `down.sh`, all status 0): discovery, inventory, and provisioning with generate,
+  apply and roll back. The controller built the repositories with go1.26.12.
 
 ### Fixed
 
