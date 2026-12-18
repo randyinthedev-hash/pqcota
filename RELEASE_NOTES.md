@@ -128,6 +128,37 @@ rule, the signature, the database schema and the documents themselves are unchan
 
   Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
   included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.25.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.25.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.25.0, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files (8 assets and the 46 programs inside them) passed attestation verification against the repository,
+    the release workflow, `refs/tags/v0.25.0` and the tag commit `2178aa1`. For six representative files, a copy with
+    one byte changed, the `v0.24.0` tag and the `v0.24.0` commit were each refused;
+  - the earlier `-cbom` checks (libraries, omitted versions, CNG, a named snapshot, refusals and argument errors)
+    passed again with the released programs.
+- **Several targets exported with the released programs** (`pqcota-nodescan`, `pqcota-ingest` and `pqcota-inventory`
+  from `pqcota-ctl-linux-amd64`, their SHA-256 matching the manifest), against PostgreSQL 16, from four real
+  `pqcota-nodescan` results collected next to nginx and next to haproxy:
+  - one run with four targets: a node's current snapshot, the same node's earlier snapshot by name, a second node, and
+    a node whose ID contains a comma. The manifest lists them in the order given; for each, its snapshot ID is the
+    one in the document and the one a single `-out` export of that target gives, and its SHA-256, component count and
+    record count match the file. Each document differs from the single `-out` document only in the export time. The
+    directory holds the four documents and the manifest only, `0700` and `0600`, with no temporary directory left;
+  - all four documents passed the official CycloneDX 1.6 schema, with no duplicate `bom-ref` and no dependency
+    pointing outside the document;
+  - two processes started together in one container, writing to the same new directory, twenty times: each time
+    exactly one finished with status 0 and the other with status 1, and one complete set was left. Every time the
+    other process got past the existence check and was stopped at the move ("appeared while writing");
+  - an empty directory, a directory with a file, or a file in place of the destination gave status 1 and was left as
+    it was; a missing node or another node's snapshot among the targets gave status 1 and left nothing; four argument
+    errors gave status 2 without reaching the database.
+  - A failing sync after the move, a process killed right before or right after the move, a file system without the
+    non-replacing rename and a forced file name collision were checked only in the tests, by injecting the failure;
+    the released programs have no way to switch that injection on.
 
 ### Compatibility
 
