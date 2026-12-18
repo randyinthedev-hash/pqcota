@@ -76,6 +76,10 @@ test "$N" -eq 10 || { echo "원문이 10편이 아니다($N). 보존 범위를 �
 if [[ "$REF" =~ ^v[0-9] ]]; then VLABEL=$REF; else VLABEL="unreleased ($REF)"; fi
 grep -q '__VERSION__' "$OUT/index.html" || { echo "랜딩에 __VERSION__ 자리가 없다"; exit 1; }
 sed -i "s#__VERSION__#$VLABEL#g" "$OUT/index.html"
+# 랜딩의 릴리스 노트 링크(__REF__)도 문서 쪽처럼 이 빌드의 ref를 가리킨다. 태그 뒤 main에 더하는 자산 검증 줄은
+# 그 태그의 릴리스 노트에는 없다(문서 쪽 링크와 같은 조건이다).
+grep -q '__REF__' "$OUT/index.html" || { echo "랜딩에 __REF__ 자리가 없다"; exit 1; }
+sed -i "s#__REF__#$REF#g" "$OUT/index.html"
 python "$S/langswitch.py" "$OUT"
 python "$S/check_site.py" "$OUT" --prefix /pqcota | tee "$OUT/../check.txt"
 grep -q "^problems: 0" "$OUT/../check.txt" || { echo "링크 검사에서 문제가 나왔다"; exit 1; }
