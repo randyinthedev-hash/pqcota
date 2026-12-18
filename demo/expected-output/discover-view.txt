@@ -7,17 +7,23 @@
     • OpenSSL  libcrypto.so.3 3.5.5 (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
     • JCA provider chain: SUN,SunRsaSign,SunEC,SunJSSE,SunJCE,SunJGSS,SunSASL,XMLDSig,SunPCSC,JdkLDAP,JdkSASL,SunPKCS11,BC [EVIDENCE_STRENGTH_CONFIRMED]
   pay-db
-    • OpenSSL  libcrypto.so.1.1 1.1.1f (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
     • OpenSSL  libssl.so.1.1 1.1.1f (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
+    • OpenSSL  libcrypto.so.1.1 1.1.1f (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
   web-gw
     • OpenSSL  libcrypto.so.3 3.0.13 (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
 
 ──────── ② observed edges + quantum-resistance grade ────────
+  🟢 pay-app    ← web-gw             TLS   X25519MLKEM768 [fips-standard]
+  🟢 pay-app    ← web-gw             SSH   sntrup761x25519-sha512@openssh.com [experimental]
+  🔴 pay-db     ← web-gw             TLS   x25519
+  🔴 pay-db     ← web-gw             TLS   x25519
+  🔴 pay-db     ← web-gw             SSH   curve25519-sha256
   🟢 web-gw     → pay-app            TLS   X25519MLKEM768 [fips-standard]
   🟢 web-gw     → pay-app            SSH   sntrup761x25519-sha512@openssh.com [experimental]
   🔴 web-gw     → pay-db             TLS   x25519
+  🔴 web-gw     → pay-db             TLS   x25519
   🔴 web-gw     → pay-db             SSH   curve25519-sha256
 
-  grade totals: 🟢 PQC 2 · 🔴 classical 2 · ⚪ unknown 0
+  grade totals: 🟢 PQC 4 · 🔴 classical 6 · ⚪ unknown 0
 
 observed topology written as DOT: /work/topology.dot (colour = grade, solid = observed). No three-state reconciliation against declarations.

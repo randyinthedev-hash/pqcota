@@ -1,0 +1,238 @@
+== demo 2026-12-18T05:12:30Z
+▶ 0/6 access prep — your hosts file → Ansible inventory (secrets not persisted) + endpoint upsert…
+[hosts] wrote the Ansible inventory (runtime-only, 0600): /work/ansible/targets.ini
+[hosts] upserted 3 endpoints into the inventory (organization default; no secrets)
+   3 endpoints (to be ingested — no secrets):
+     web-gw         Payments Web Gateway 172.19.0.4:22
+     pay-app        Payments App     172.19.0.6:22
+     pay-db         Payments DB      172.19.0.5:22
+   ── generated targets.ini: carries the access key (runtime-only, not persisted) ──
+   web-gw ansible_host=172.19.0.4 ansible_port=22 ansible_user=root ansible_ssh_private_key_file=/work/id_demo
+   ── inventory (Postgres) endpoints: no secrets (node_id, name, ip, port only) ──
+   pay-app  Payments App  172.19.0.6:22
+   pay-db  Payments DB  172.19.0.5:22
+   web-gw  Payments Web Gateway  172.19.0.4:22
+   → traces of access secrets in the endpoints: 0 (0 is correct)
+▶ 1/6 controller → target SSH check (Ansible ping, using the inventory pqcota-hosts generated)…
+pay-db | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+pay-app | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+web-gw | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+▶ 2/6 running discovery (OpenSSL /proc · JCA providers · network handshakes)…
+   attempt 1/4 — 10 observed edges (target 4+)
+▶ 3/6 read-only discovery view (assets + grade)…
+╔══════════════════════════════════════════════════════════╗
+║  pqcota discovery view (OSS · read-only)                  ║
+╚══════════════════════════════════════════════════════════╝
+
+──────── ① discovered assets (per node) ────────
+  pay-app
+    • OpenSSL  libcrypto.so.3 3.5.5 (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
+    • JCA provider chain: SUN,SunRsaSign,SunEC,SunJSSE,SunJCE,SunJGSS,SunSASL,XMLDSig,SunPCSC,JdkLDAP,JdkSASL,SunPKCS11,BC [EVIDENCE_STRENGTH_CONFIRMED]
+  pay-db
+    • OpenSSL  libssl.so.1.1 1.1.1f (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
+    • OpenSSL  libcrypto.so.1.1 1.1.1f (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
+  web-gw
+    • OpenSSL  libcrypto.so.3 3.0.13 (OpenSSL) [EVIDENCE_STRENGTH_CONFIRMED]
+
+──────── ② observed edges + quantum-resistance grade ────────
+  🟢 pay-app    ← web-gw             TLS   X25519MLKEM768 [fips-standard]
+  🟢 pay-app    ← web-gw             SSH   sntrup761x25519-sha512@openssh.com [experimental]
+  🔴 pay-db     ← web-gw             TLS   x25519
+  🔴 pay-db     ← web-gw             TLS   x25519
+  🔴 pay-db     ← web-gw             SSH   curve25519-sha256
+  🟢 web-gw     → pay-app            TLS   X25519MLKEM768 [fips-standard]
+  🟢 web-gw     → pay-app            SSH   sntrup761x25519-sha512@openssh.com [experimental]
+  🔴 web-gw     → pay-db             TLS   x25519
+  🔴 web-gw     → pay-db             TLS   x25519
+  🔴 web-gw     → pay-db             SSH   curve25519-sha256
+
+  grade totals: 🟢 PQC 4 · 🔴 classical 6 · ⚪ unknown 0
+
+observed topology written as DOT: /work/topology.dot (colour = grade, solid = observed). No three-state reconciliation against declarations.
+▶ 4/6 rendering the observed topology as SVG and fetching it…
+   → demo/.generated/topology.svg
+▶ 5/6 central inventory ingest and query (append-only Postgres · endpoints, profiles, app labels · history and changes)…
+   ╔══════════════════════════════════════════════════╗
+   ║  pqcota central ingest (discovery → history)      ║
+   ╚══════════════════════════════════════════════════╝
+   input: 7 CollectionResults · store: Postgres (append-only, persistent)
+   scope gate: skipped (no CMDB given)
+   signature check: **not done** — no public key to verify with. The assumption is that transport security covers it.
+              where that assumption does not hold, block it with PQCOTA_REQUIRE_SIGNATURE=1.
+   
+   ingest result: accepted 7 · unregistered/no-anchor 0 · signature-rejected 0 → 3 nodes observed (changed 3 · identical 0)
+   unverified signatures: 7 — this does not mean they are wrong, it means **they were never checked**.
+     • pay-app      assets 2 · observed edges 2
+     • pay-db       assets 2 · observed edges 3
+     • web-gw       assets 1 · observed edges 5
+     ⚠ duplicate: physical machine node:5c691595f654d0d5 registered under several node_ids → [pay-db web-gw] (same machine, different names)
+   ── query (pqcota-inventory) — ▸machine header (endpoint, profile) · @app label (a shared .so has several) ──
+   ═══ central inventory (cumulative · 3 nodes) ═══
+   ▸ Payments App (172.19.0.6:22)  │  Payments App · production · app · owner=Payments team
+   jca      confirmed    runtime_introspection  providers=13 provider-augmented (all standard algorithms)  instances=1 variants=1 unobserved=0 (80455cbfcd5f×1[dynamic:1])  @/opt/CryptoApp.java 8b5f71ec44b8
+   openssl  confirmed    runtime_introspection  libcrypto.so.3/OpenSSL 3.5.5 [dynamic]  @/usr/bin/python3.14,/usr/lib/openssh/sshd-session,/usr/sbin/sshd b43144f0828d
+   ▸ Payments DB (172.19.0.5:22)  │  Payments DB · production · db · owner=DBA team
+   openssl  confirmed    runtime_introspection  libssl.so.1.1/OpenSSL 1.1.1f [dynamic]  @/opt/apps/api-gw,/opt/apps/payment-gw 81c4b8b82562
+   openssl  confirmed    runtime_introspection  libcrypto.so.1.1/OpenSSL 1.1.1f [dynamic]  @/opt/apps/api-gw,/opt/apps/payment-gw,/usr/bin/python3.8,/usr/sbin/sshd cdc95be4af40
+   ▸ Payments Web Gateway (172.19.0.4:22)  │  Payments Web Gateway · production · web · owner=Platform team
+   openssl  confirmed    runtime_introspection  libcrypto.so.3/OpenSSL 3.0.13 [dynamic]  @/usr/bin/python3.12,/usr/sbin/sshd 5999b14b20cb
+   ── totals: 5 assets · 10 observed edges (🟢 PQC 4 · 🔴 classical 6 · ⚪ unknown 0) ──
+   ── history (pqcota-inventory -history web-gw): a snapshot only on change; obs counts re-confirmations ──
+   node web-gw — 1 change point (oldest first)
+   
+   seq    changed             ruleset       findings  edges   obs observed                 gap                snapshot
+   3      2026-12-18 05:12:58 pqcota-enrich/v4        1      5     1 12-18 05:12~12-18 05:12  artifact           ingest-20261218T051258.743Z:web-gw   ← current (last ingested)
+   
+   (snapshots accumulate only when the content changes — obs/observed show how often and until when that state was re-confirmed.
+    gap = a layer that cannot be observed by design, not "absent". Pass the snapshot value straight to -snapshot/-diff.)
+   ── snapshot detail (-snapshot): assets + that snapshot's observed edges (the cumulative view shows totals only) ──
+   node web-gw  (snapshot ingest-20261218T051258.743Z:web-gw · ruleset pqcota-enrich/v4)
+   runtime  evidence     detection              detail                       id
+   openssl  confirmed    runtime_introspection  libcrypto.so.3/OpenSSL 3.0.13 [dynamic]  @/usr/bin/python3.12,/usr/sbin/sshd 5999b14b20cb
+   gap (unobservable by design != absent): artifact  12 of 13 observed connections could not be attributed to an app — **this does not mean there is no app**. Reasons: socket closed between capture and lookup — short-lived connections are missed(12)
+   
+   5 observed edges (this snapshot)
+     web-gw → 172.19.0.5:22          ssh   curve25519-sha256                      🔴 classical  @?
+     web-gw → 172.19.0.5:4433        tls   x25519 / TLS_AES_256_GCM_SHA384        🔴 classical  @/usr/bin/openssl(exe-path)
+     web-gw → 172.19.0.5:4433        tls   x25519 / TLS_AES_256_GCM_SHA384        🔴 classical  @?
+     web-gw → 172.19.0.6:22          ssh   sntrup761x25519-sha512@openssh.com     🟢 PQC/hybrid  @?
+     web-gw → 172.19.0.6:8443        tls   X25519MLKEM768 / TLS_AES_128_GCM_SHA256 🟢 PQC/hybrid  @?
+   ── app declaration (pqcota-declare-attribution): a person names the app for edges observation missed ──
+      target 172.19.0.5:22 — a short-lived connection; the socket was already closed during the window
+      1 apps declared by a person (1 nodes) → /work/declared-attr
+      this is **not an observation** — it accumulates in the declared lane with detection_method=UNSPECIFIED.
+      apps already attributed by observation are not overwritten; only the blanks are filled at view time.
+      next: pqcota-ingest /work/declared-attr
+   ── query again: the observed edges are untouched; only the blanks are filled ──
+   5 observed edges (this snapshot)
+     web-gw → 172.19.0.5:22          ssh   curve25519-sha256                      🔴 classical  @batch-runner.service(declared)
+     web-gw → 172.19.0.5:4433        tls   x25519 / TLS_AES_256_GCM_SHA384        🔴 classical  @/usr/bin/openssl(exe-path)
+     web-gw → 172.19.0.5:4433        tls   x25519 / TLS_AES_256_GCM_SHA384        🔴 classical  @?
+     web-gw → 172.19.0.6:22          ssh   sntrup761x25519-sha512@openssh.com     🟢 PQC/hybrid  @?
+     web-gw → 172.19.0.6:8443        tls   X25519MLKEM768 / TLS_AES_128_GCM_SHA256 🟢 PQC/hybrid  @?
+     (1 of them are not observations but **apps declared by a person** — marked `(declared)`)
+   ── asset scope (-scope-assets): drop the noise (sshd, python runtime) out of management ──
+   asset scope: 3 excluded as out of scope (observed, but not ingested)
+     • pay-app      assets 1 · observed edges 2
+     • pay-db       assets 1 · observed edges 3
+     • web-gw       assets 0 · observed edges 5
+   ── inventory after exclusion: only what the apps actually use (excluded != absent — the count is reported) ──
+   ▸ Payments App (172.19.0.6:22)  │  Payments App · production · app · owner=Payments team
+   jca      confirmed    runtime_introspection  providers=13 provider-augmented (all standard algorithms)  instances=1 variants=1 unobserved=0 (80455cbfcd5f×1[dynamic:1])  @/opt/CryptoApp.java 8b5f71ec44b8
+   excluded by asset scope: 1 (observed but out of management scope — not absence)
+   ▸ Payments DB (172.19.0.5:22)  │  Payments DB · production · db · owner=DBA team
+   openssl  confirmed    runtime_introspection  libssl.so.1.1/OpenSSL 1.1.1f [dynamic]  @/opt/apps/api-gw,/opt/apps/payment-gw 81c4b8b82562
+   excluded by asset scope: 1 (observed but out of management scope — not absence)
+   ▸ Payments Web Gateway (172.19.0.4:22)  │  Payments Web Gateway · production · web · owner=Platform team
+   excluded by asset scope: 1 (observed but out of management scope — not absence)
+   ── totals: 2 assets · 10 observed edges (🟢 PQC 4 · 🔴 classical 6 · ⚪ unknown 0) ──
+   ── changes (-diff): before and after the scope. 'removed' means dropped from management, not gone ──
+   changes (node web-gw)
+     ingest-20261218T051258.743Z:web-gw
+     → ingest-20261218T051259.369Z:web-gw
+     2026-12-18 05:12:58 (seq 3, ruleset pqcota-enrich/v4)  →  2026-12-18 05:12:59 (seq 6, ruleset pqcota-enrich/v4)
+   removed 1
+     - openssl  libcrypto.so.3/OpenSSL 3.0.13 [dynamic]  @/usr/bin/python3.12,/usr/sbin/sshd  5999b14b20cb
+   ── retention (pqcota-prune, dry-run by default): keeps the newest, prunes before it — deletion only with -apply ──
+   retention policy keep-last=1 — plan (dry run — nothing was deleted)
+   
+   node                      snapshots   observed  through
+   pay-app                           1          1  2026-12-18 05:12:58
+   pay-db                            1          1  2026-12-18 05:12:58
+   web-gw                            1          1  2026-12-18 05:12:58
+   
+   totals: 3 change points · 3 observations
+   add -apply to actually delete. The pruning itself is recorded and reported in the history.
+▶ 6/6 provisioning — finalized plan → generate L2/L3 playbooks → apply → roll back…
+   target finding: 81c4b8b825628340c6bbda69ca8c02874606a34b6404e9920493f070c447690e (pay-db)
+   plan plan-demo · status PLAN_STATUS_FINALIZED · 1 action(s)
+   
+   action[0] a1 · node pay-db · kind REMEDIATION_KIND_PROVIDER_INJECT · target ML-KEM (FIPS 203)
+     runtime evidence [0]: finding 81c4b8b825628340c6bbda69ca8c02874606a34b6404e9920493f070c447690e · snapshot reference from node pay-db
+     guide: none
+   [approve] reviewer-1 finalized plan "plan-demo" (1 actions, 1 approval(s)). The approval covers every field except the signatures themselves — editing the plan after this invalidates it.
+   ── pqcota-provision: finalized plan (the FINALIZED gate) → generate the L2 playbook + capture before, persist a record ──
+   [provision] approvals verified: reviewer-1
+   [provision] persisted 1 records (before capture · STAGED · rollback basis) · snapshot references resolved 1, unresolved 0 · before not captured 0.
+   │         dest: "/opt/pqcota/oqsprovider.so"
+   │         dest: "/etc/pqcota/openssl-pqc.cnf"
+   │           module = /opt/pqcota/oqsprovider.so
+   ── read back the persisted rollback record (pqcota-records): affected apps (several for a shared .so) + the before state ──
+   ═══ provisioning records (1) ═══
+   • plan-demo:a1  [STAGED]  node=pay-db  plan=plan-demo
+       affected apps: /opt/apps/api-gw, /opt/apps/payment-gw
+       before : libssl.so.1.1@1.1.1f
+       snapshot: ingest-20261218T051259.369Z:pay-db
+
+   ══ actually apply the generated playbook (ansible-playbook) ══
+   ── apply (ansible-playbook) — with the module sha256 gate ──
+   TASK [Gathering Facts] *********************************************************
+   TASK [staging directory] *******************************************************
+   TASK [config directory] ********************************************************
+   TASK [stage the provider module (oqsprovider)] *********************************
+   TASK [verify the provider module sha256 (oqsprovider)] *************************
+   TASK [stop on sha256 mismatch] *************************************************
+   TASK [place the config fragment (/etc/pqcota/openssl-pqc.cnf)] *****************
+   pay-db                     : ok=7    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+   ── did it actually land on the target node ──
+   -rw-r--r-- 1 root root 580 Dec 18 05:13 /etc/pqcota/openssl-pqc.cnf
+   -rw-r--r-- 1 root root   0 Dec 18 05:13 /opt/pqcota/oqsprovider.so
+   path referenced by the config: module = /opt/pqcota/oqsprovider.so
+   ── roll back (--rollback) — nothing was overwritten, so removal is enough ──
+   pay-db                     : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+   ls: cannot access '/opt/pqcota/oqsprovider.so': No such file or directory
+   ls: cannot access '/etc/pqcota/openssl-pqc.cnf': No such file or directory
+
+   ══ L3 (activate and restart) — the plan's hooks in meaningful order: pre → stage → activate → restart ══
+   before │ ssl-apps: activation point /etc/pqcota/service.env (absent — default configuration)
+   before │   running: 16 /opt/apps/payment-gw s_server -accept 4433 -cert /tmp/c.pem -key /tmp/k.pem -www -quiet
+   before │   running: 17 /opt/apps/api-gw s_server -accept 4434 -cert /tmp/c.pem -key /tmp/k.pem -www -quiet
+   plan plan-demo-l3 · status PLAN_STATUS_FINALIZED · 1 action(s)
+   
+   action[0] a1 · node pay-db · kind REMEDIATION_KIND_CONFIG_ONLY · target ML-KEM (FIPS 203)
+     runtime evidence [0]: finding 81c4b8b825628340c6bbda69ca8c02874606a34b6404e9920493f070c447690e · snapshot reference from node pay-db
+     guide: none
+   [approve] reviewer-1 finalized plan "plan-demo-l3" (1 actions, 1 approval(s)). The approval covers every field except the signatures themselves — editing the plan after this invalidates it.
+   [provision] approvals verified: reviewer-1
+   [provision] no --dsn → skipping the before capture and record persistence (playbook only).
+   ── the generated hook tasks (the order is the safety: stop → change → enable → restart) ──
+   │     - name: "① deactivate (pre) (from the plan)"
+   │       ansible.builtin.shell: |-
+   │         /usr/local/bin/ssl-apps.sh stop
+   │     - name: "② activate (from the plan)"
+   │       ansible.builtin.shell: |-
+   │         printf 'OPENSSL_CONF=%s
+   │     - name: "③ restart (from the plan)"
+   │       ansible.builtin.shell: |-
+   │         /usr/local/bin/ssl-apps.sh start
+   ── apply ──
+   pay-db                     : ok=7    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+   after  │ ssl-apps: activation point /etc/pqcota/service.env = OPENSSL_CONF=/etc/pqcota/openssl-pqc.cnf 
+   after  │   running: 1211 /opt/apps/payment-gw s_server -accept 4433 -cert /tmp/c.pem -key /tmp/k.pem -www -quiet
+   after  │   running: 1212 /opt/apps/api-gw s_server -accept 4434 -cert /tmp/c.pem -key /tmp/k.pem -www -quiet
+   restart check: service pid 16 → 1211 (new process = loaded with the new config)
+   ※ this node's OpenSSL does not know the PQC group in this fragment — so **we do not claim its capability changed**.
+     what L3 shows is the activation wiring, the restart and the reversibility. The real remediation here is a fork
+     replacement, and the L2 playbook already says in a comment that this is not delivered through config.
+   ── L3 rollback (--rollback): the symmetric reverse — pre → undo activation → remove files → restart ──
+   pay-db                     : ok=5    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+   rolled │ ssl-apps: activation point /etc/pqcota/service.env (absent — default configuration)
+   rolled │   running: 1362 /opt/apps/payment-gw s_server -accept 4433 -cert /tmp/c.pem -key /tmp/k.pem -www -quiet
+   rolled │   running: 1363 /opt/apps/api-gw s_server -accept 4434 -cert /tmp/c.pem -key /tmp/k.pem -www -quiet
+
+✅ demo complete (full scope): access prep → discovery → inventory (endpoints, profiles, app labels, history, scope) → provisioning (L2 staging, L3 activation, rollback).
+   artifacts: demo/.generated/topology.svg (colour = grade) · on the controller /work/{plan.json,plan-l3.json,ansible/playbook{,-l3}.yml,ansible/rollback{,-l3}.yml}.
+   ※ the artifacts were actually applied, activated and rolled back — checking generation alone lets a playbook pass that breaks on a clean node.
+   access secrets live only in targets.ini (runtime-only) — never persisted in the inventory (§1.5).
+   (three-state reconciliation against declarations, and governance, are not done by this repo)
+   tear down: ./demo/scripts/down.sh
+demo exit=0

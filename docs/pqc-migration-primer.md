@@ -50,7 +50,7 @@ The output quoted below is from a run of the demo on 2026-09-30 and is abbreviat
 
 ## Step 2. Find out what is really in use, and what you could not see
 
-**pqcota gives you:** per system, the cryptography libraries and Java security providers it found, and per connection, the algorithm the two ends agreed on while it watched, each with a grade.
+**pqcota gives you:** per system, the cryptography libraries and Java security providers it found, and per observed connection, the algorithm the two ends agreed on while it watched, each with a grade. This is an excerpt of the [demo's output](../demo/expected-output/README.md):
 
 ```
 pay-app
@@ -60,19 +60,20 @@ pay-app
 pay-db
   • OpenSSL libcrypto 1.1.1f                   [confirmed]
 
-🟢 web-gw → pay-app   TLS  X25519MLKEM768
-🟢 web-gw → pay-app   SSH  sntrup761x25519-sha512@openssh.com
-🔴 web-gw → pay-db    TLS  x25519
-🔴 web-gw → pay-db    SSH  curve25519-sha256
-grade totals: 🟢 2 · 🔴 2 · ⚪ 0
+🟢 web-gw  → pay-app  TLS  X25519MLKEM768      (client record, kept by web-gw)
+🟢 pay-app ← web-gw   TLS  X25519MLKEM768      (server record, kept by pay-app)
+🔴 web-gw  → pay-db   TLS  x25519
+🔴 web-gw  → pay-db   SSH  curve25519-sha256
+…
 ```
 
 **Read it like this:**
 - `X25519MLKEM768` names a hybrid group: X25519 ECDH combined with ML-KEM-768 ([IETF RFC 10024, section 7.1](https://www.rfc-editor.org/rfc/rfc10024.html#section-7.1)). 🟢 means a post-quantum or hybrid algorithm was negotiated; 🔴 means a classical one was. 🔴 is **not** a verdict of "vulnerable", only the fact of what was negotiated.
 - The 🔴 connections go to `pay-db`, and the demo explains the two differently. The TLS connection is classical because OpenSSL 1.1.1 has no post-quantum group. The SSH connection is classical because the legacy system there runs OpenSSH 8.2, which offers no post-quantum key exchange. A negotiated algorithm needs both ends to support it, and a library being loaded on a system does not show that a particular connection used it.
+- **A line is a record, not a connection.** Both ends of a connection observe it, so the first two lines are the same TLS connection: `web-gw` keeps a client record (`→`) and `pay-app` keeps a server record (`←`). Do not add the lines up as a number of connections.
 - "confirmed" is the strength of evidence, given by how a fact was collected.
 
-**What you could not see matters as much.** In the same run, three of the four connections could not be attributed to an application: they closed before the lookup. The inventory prints that as a gap and says it does not mean there is no application. Three other cases are recorded differently. A collector that ran but could not see something writes a gap into its own result. When you use a registration list, results from systems that are not on it are refused, and the load summary counts them as results (not as systems). And a collector that never ran leaves no result and no gap at all, so you find those only by comparing your run log with your list of systems. See [What was not seen](reporting-guide.md#3-what-was-not-seen).
+**What you could not see matters as much.** In the same run, most records could not be attributed to an application: the connections closed before the lookup. How many depends on timing and changes from run to run. The inventory prints that as a gap and says it does not mean there is no application. Three other cases are recorded differently. A collector that ran but could not see something writes a gap into its own result. When you use a registration list, results from systems that are not on it are refused, and the load summary counts them as results (not as systems). And a collector that never ran leaves no result and no gap at all, so you find those only by comparing your run log with your list of systems. See [What was not seen](reporting-guide.md#3-what-was-not-seen).
 
 **Decide (a person):** whether this coverage is enough to act on, and what to do about the gaps.
 
