@@ -69,6 +69,86 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.25.0 — Several nodes can be exported in one run (2026-12-18)
+
+**Goal** — v0.23.0 and v0.24.0 export one snapshot of one node per run. This release exports several targets in one
+run, one document each, with a manifest that says which snapshot each document describes, and without ever leaving a
+half-written directory where a finished one is expected. **The contract, the ruleset version, the content fingerprint
+rule, the signature, the database schema and the documents themselves are unchanged.**
+
+### Built
+
+- **`pqcota-inventory -cbom <target> [-cbom <target> …] -out-dir <new directory>`** (Linux only). Each target is
+  `<node>` (its current snapshot) or `<node>@<snapshot id>`, as before.
+  - **`-cbom` is repeated, one target each.** A node ID can contain a comma, so targets are never split out of one
+    value. One target with `-out <file>` works as before.
+  - **One document per target, plus `manifest.json`.** Each document is byte for byte what `-out` would write for
+    that target at the same moment. A file is named after its node, made safe for a file name, followed by 12
+    characters of a hash of the target (for example `web-01-24af8593ab98.cdx.json`). Nodes whose names differ only in
+    case, or in characters a file name cannot hold, still get different files, and names are checked for collisions,
+    ignoring case, before anything is written.
+  - **The manifest** lists each target in the order given: the node, how the snapshot was chosen (`current` or
+    `named`), the snapshot ID and when it was stored, the file, its SHA-256, and the number of components and of
+    communication records.
+- **Each node's snapshot is from its own time.** Each target's snapshot is chosen once, when that target is read, and
+  that same snapshot is used for its document and its manifest line; a load that arrives during the export does not
+  change either. The nodes are not read in one transaction, so their snapshots can come from different moments. The
+  manifest says so, and says that client and server records in different documents are not paired or added up.
+- **An existing directory is never touched.** The destination must not exist. Every target is read and every document
+  built first; if any target fails, nothing is written. The files are written and synced in a temporary directory
+  `.pqcota-cbom-…` next to the destination, and then moved into place with a rename that fails if the destination
+  exists (`renameat2` with `RENAME_NOREPLACE`). An ordinary rename would replace an empty directory that appeared in
+  the meantime; this one does not. If the destination appeared, or the file system cannot do such a rename, nothing is
+  written and the status is 1; there is no fallback to an ordinary rename. Before the move, a failure removes only
+  this run's temporary directory. The temporary directory of a run that was killed before the move is left as it is,
+  since another run may own it.
+- **After the move, the output is kept.** Once the directory is in place it is complete. If syncing its parent
+  directory then fails, the directory is kept, the status is 1, standard error says that the output is complete but
+  that its durability on disk could not be confirmed, and no success lines are printed. A run killed right after the
+  move leaves a complete directory with no success lines, so success is judged by the status.
+- **Argument errors** stop with status 2 before connecting: several targets with `-out`, `-out` together with
+  `-out-dir`, the same target twice, a directory ending in `.` or `..`, and `-out-dir` on a system other than Linux,
+  where a rename that never replaces is not available. The release bundles that contain `pqcota-inventory` are
+  Linux bundles. The directory is created `0700` and the files `0600`.
+- The rules are in the [inventory command reference](https://github.com/randyinthedev-hash/pqcota-inventory/blob/main/cmd/README.md#pqcota-inventory).
+- **Go toolchain.** The published programs are built with Go 1.26.12 and `golang.org/x/net` v0.64.0, as in v0.24.0.
+  `golang.org/x/sys` is now a direct dependency of `pqcota-inventory`, at the same version as before (v0.50.0).
+- **Tests.** Two nodes; one node as both current and named; a missing node, a missing snapshot and a snapshot of
+  another node (nothing written, no temporary directory); an empty directory, a file and a dangling link in place of
+  the destination (left as they are); documents equal to `-out` byte for byte; file names for nodes that become equal
+  when made safe or differ only in case, `.`, `..`, an empty name, long names and reserved names; a forced name
+  collision (nothing written); a directory, a directory with a file, or a file appearing just before the move (left
+  as it is, the temporary directory removed); eight writers to one destination at once, twenty times (exactly one
+  succeeds each time); a file system without the non-replacing rename; argument errors; node IDs with a comma or a
+  space; a failing sync after the move (output kept, status 1, no success lines); a process killed right after and
+  right before the move, in a child process; a load arriving between choosing a snapshot and writing (each target's
+  snapshot read once, document and manifest agree); and a failure before the move next to another run's temporary
+  directory (left as it is). Replacing the non-replacing rename with an ordinary one makes the test of an empty
+  directory appearing just before the move fail.
+
+  Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+
+### Compatibility
+
+- No change to the contract, the ruleset version, the content fingerprint rule, the signature or the database schema.
+- `-cbom <target> -out <file>` is unchanged, and a document is the same as v0.24.0 writes for the same snapshot.
+- `-cbom` can now be given more than once. Given more than once with `-out` it stops with status 2.
+
+### Known limitations
+
+- **`-out-dir` works only on Linux.** Elsewhere, export one target at a time with `-out`.
+- **The records of one connection seen from both nodes are still not paired,** in the documents or in the manifest.
+- **A temporary directory left by a killed run is not cleaned up automatically.** Its name starts with
+  `.pqcota-cbom-`.
+- **Within one capture window, `pqcota-netcap` keeps one record per peer, port, protocol, role and application,** with
+  the first negotiated group and cipher it saw. Connections in that window that negotiated a different group or cipher
+  are counted in that record, not recorded separately. This is how the collector has worked; the export keeps every
+  record it is given.
+- The other limitations of v0.24.0 are unchanged, except that several nodes can now be exported in one run.
+
+---
+
 ## v0.24.0 — Exported CycloneDX documents carry the observed communication records (2026-12-18)
 
 **Goal** — the `-cbom` export of v0.23.0 counted a node's observed communication edges but left them out. This
