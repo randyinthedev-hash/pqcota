@@ -121,6 +121,36 @@ fingerprint rule, the signature and the database schema are unchanged.**
 
   Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
   included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.24.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.24.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.24.0, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files (8 assets and the 46 programs inside them) passed attestation verification against the repository,
+    the release workflow, `refs/tags/v0.24.0` and the tag commit `b0f11b8`. For six representative files, a copy with
+    one byte changed, the `v0.23.0` tag and the `v0.23.0` commit were each refused;
+  - the `-cbom` checks of v0.23.0 (libraries, omitted versions, CNG, a named snapshot, refusals and argument errors)
+    passed again with the released programs.
+- **Communication records from a real capture, exported with the released programs** (`pqcota-netcap`,
+  `pqcota-nodescan`, `pqcota-ingest` and `pqcota-inventory` from `pqcota-ctl-linux-amd64`, their SHA-256 matching the
+  manifest), against PostgreSQL 16. Two containers ran `pqcota-netcap` at the same time while one opened TLS 1.3
+  connections to nginx on the other. The capture was split into three windows, because within one window netcap
+  keeps one record per peer, port, role and application, with the first group and cipher it saw. The second
+  window changed only the cipher and the third only the group:
+  - each node's document has one `protocol` asset for each stored record (four on each side), with the role, peer,
+    port, protocol, group, cipher, count and application of the stored source result, and no other;
+  - the client's records and the server's records of the same connections stay in their own documents; nothing pairs
+    or adds them;
+  - records that differ only in the cipher, or only in the group, are separate assets on both sides. The
+    `X25519MLKEM768` records carry the grade `pqc-hybrid` as a property;
+  - nginx (`/usr/sbin/nginx`) held the server's sockets on port 4433, and only nginx `dependsOn` those records. The
+    server's record on port 4434 has no application: the nginx worker there ran as another user, so netcap could not
+    read its process. That record says the application was not identified, and nothing points to it. No library
+    relates to a record;
+  - both documents passed the official CycloneDX 1.6 schema, with no duplicate `bom-ref` and no dependency pointing
+    outside the document.
 
 ### Fixed
 
