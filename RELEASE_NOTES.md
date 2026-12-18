@@ -69,6 +69,114 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.26.0 — The network collector keeps each negotiation result as its own record (2026-12-18)
+
+**Goal** — within one capture window, `pqcota-netcap` kept one record per peer, port, protocol, role and application,
+with the group and cipher of the first connection it saw. Connections in that window that negotiated something else
+were only counted, so a negotiation result could disappear before anything was stored. This release keeps each result
+as its own record, and stops writing values that were not negotiated. **The contract's fields, the ruleset version, the
+content fingerprint rule, the signature and the database schema are unchanged.** What `observed_count` counts is
+narrower: connections with the same negotiated group and cipher.
+
+### Built
+
+- **One record per negotiation result.** Within one window, connections to the same peer, port and protocol, in the
+  same role and from the same application, are one record only if they negotiated the same group and the same cipher.
+  A different group or a different cipher makes another record with its own `observed_count`. The connections are
+  still counted as before: one per distinct connection tuple in the window, so the counts of a window's records add up
+  to the connections the collector saw.
+- **A connection whose negotiation was not seen is its own record.** When the capture did not see the ServerHello,
+  the group and cipher stay empty, and the connection goes into a record whose group and cipher are empty. It is no
+  longer counted in a record that has values, and it does not borrow them.
+- **Conflicting values on one connection are not decided.** If one connection tuple shows two different non-empty
+  groups, or two different non-empty ciphers, the collector does not pick one: both the group and the cipher of that
+  connection are left empty and not filled again, the connection is still counted once, and standard error lists it
+  with the values seen (`negotiation conflict`). The decision does not depend on the order of the messages or on
+  retransmissions.
+- **A HelloRetryRequest is not a negotiation result.** A HelloRetryRequest has the form of a ServerHello and names a
+  group, but it only asks the client to try again with that group (RFC 8446, section 4.1.4). The parser now recognises it by its
+  fixed `random` and takes neither its group nor its cipher. The values come from the ServerHello that follows. A
+  connection that ended after a HelloRetryRequest has an empty group and cipher.
+- The [network collector reference](https://github.com/randyinthedev-hash/pqcota-discovery/blob/main/cmd/README.md#pqcota-netcap)
+  and the [data model](https://github.com/randyinthedev-hash/pqcota-common/blob/main/contracts/data-model.md) describe
+  the rules.
+- **Go toolchain.** The published programs are built with Go 1.26.12 and `golang.org/x/net` v0.64.0, as in v0.25.0.
+- **Tests.**
+  - Collector unit tests:
+    - connections differing only in the group or only in the cipher, given in mixed and reversed order;
+    - connections with the same result;
+    - a connection without a ServerHello next to connections with values;
+    - a TLS 1.2 ServerHello with a cipher and no group;
+    - a HelloRetryRequest followed by a ServerHello, and one with no ServerHello after it;
+    - conflicting groups and conflicting ciphers on one tuple, in every order of the messages and with repeated
+      messages;
+    - values that do not conflict;
+    - values containing the key separator.
+  - The parser recognises a HelloRetryRequest.
+  - A copy of the v0.25.0 aggregation, given the same messages, gives the same records when every record has one
+    result and nothing is missing or conflicting, and different records exactly in the cases listed under Compatibility.
+  - Taking the group and cipher out of the record key, restoring the old way of filling values, or removing the
+    HelloRetryRequest check each makes these tests fail.
+  - With real TLS (nginx and `openssl s_client`), ten connections were opened in one 30-second window, and the v0.25.0
+    collector and this one were run together on both nodes:
+    - three results on one port, mixed in order: v0.25.0 kept one record of 6, this version three records of 2;
+    - two TLS 1.2 connections: v0.25.0 left the cipher out, this version keeps it;
+    - two connections with a HelloRetryRequest, confirmed in the client's message log;
+    - on each node the counts add up to 10, with one application and no conflict.
+  - Loading the v0.25.0 result and then this one for the same nodes made one change point per node. `-diff` showed the
+    records that had been folded as added, the TLS 1.2 record without a cipher as removed and the remaining record as
+    a count change (×6 → ×2). The exported documents have one `protocol` component per result and pass the official
+    CycloneDX 1.6 schema.
+
+  Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+
+### Fixed
+
+All three were in the network collector since its first release, v0.1.0.
+
+- **A different negotiation result in the same window was lost.** Only the first connection's group and cipher were
+  kept for the record; the others were added to its count.
+- **TLS 1.2 records had no cipher.** The values of a connection were taken from a message only when it carried a group.
+  A TLS 1.2 ServerHello has a cipher and no group, so the cipher was dropped and the record had neither.
+- **A HelloRetryRequest was read as the negotiation.** Its requested group and its cipher were recorded as negotiated,
+  also for a connection that ended without a ServerHello.
+
+### Compatibility
+
+- No change to the contract's fields, the ruleset version, the content fingerprint rule, the signature or the database
+  schema. The inventory, `-diff` and the CycloneDX export already tell records apart by group and cipher, and are
+  unchanged.
+- `observed_count` counts connections with the same negotiated group and cipher, where before it counted all
+  connections of the peer, port, role and application in the window.
+- **After upgrading the collector, a node can get a change point that is not a change on the wire.** Given the same
+  captured messages, this version writes the same records as v0.25.0 only when every record had one negotiation result
+  and no connection was missing its ServerHello, had conflicting values or ended after a HelloRetryRequest. Otherwise:
+  - a record that mixed results becomes one record per result; `-diff` shows the new records as added and the remaining
+    one as a count change;
+  - connections without a seen negotiation become a record with an empty group and cipher;
+  - TLS 1.2 records get their cipher; `-diff` shows the record without a cipher as removed and the new one as added;
+  - connections that ended after a HelloRetryRequest, or showed conflicting values, lose the values they were given.
+
+  An upgrade observes new traffic, not the same messages. The traffic, the applications that could be identified and
+  what the capture missed also differ between two windows. So the change point after an upgrade can mix the
+  collector's change with real changes; read the `-diff` with that in mind.
+- Results produced by earlier versions keep their records when loaded again; the inventory does not split them.
+
+### Known limitations
+
+- **TLS 1.2 records have a cipher code and no group.** The cipher is written as its code point, for example `0xc02b`
+  for ECDHE-ECDSA-AES128-GCM-SHA256: the collector names only the three TLS 1.3 ciphers. The TLS 1.2 key exchange group
+  is in the ServerKeyExchange message, which is not read, so the group is empty. The quantum-resistance posture is
+  derived from the group, so these records are shown as not known, not as classical.
+- **A connection that ended after a HelloRetryRequest was checked only in unit tests.** The real TLS test produced
+  HelloRetryRequests that were followed by a ServerHello.
+- **The records of one connection seen from both nodes are still not paired.**
+- The other limitations of v0.25.0 are unchanged, except that a capture window no longer folds different negotiation
+  results into one record.
+
+---
+
 ## v0.25.0 — Several nodes can be exported in one run (2026-12-18)
 
 **Goal** — v0.23.0 and v0.24.0 export one snapshot of one node per run. This release exports several targets in one
