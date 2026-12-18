@@ -69,6 +69,90 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.24.0 — Exported CycloneDX documents carry the observed communication records (2026-12-18)
+
+**Goal** — the `-cbom` export of v0.23.0 counted a node's observed communication edges but left them out. This
+release puts each of them into the document as what it is: one node's record of a connection, with the negotiated
+algorithm, and without turning it into a count of connections. **The contract, the ruleset version, the content
+fingerprint rule, the signature and the database schema are unchanged.**
+
+### Built
+
+- **Each observed communication record is a `protocol` asset.** `pqcota-inventory -cbom` now writes every edge stored
+  in the snapshot as a `cryptographic-asset` component with `assetType: protocol`:
+  - `protocolProperties.type` is `tls`, `ssh`, `other` for QUIC (the protocol is kept as a property) or `unknown`;
+    the cipher, when recorded, is the cipher suite;
+  - the negotiated group and the quantum-resistance grade derived from it are `pqcota:` properties only, like the
+    other verdicts. CycloneDX 1.6 has no field for a negotiated group, and the grade is a judgement, not an
+    observation;
+  - the role (client, server or unconfirmed), the peer node or address, the port, the detection method, the count and
+    the first and last time it was seen are `pqcota:` properties;
+  - its `bom-ref` is a hash of all the fields the inventory uses to tell two records apart (the observing node, peer,
+    address, port, protocol, role, detection method, negotiated group, cipher, app key and app key kind), serialized
+    with their boundaries kept. Two records that differ only in the group or the cipher stay two components.
+- **Application relations come only from the record.** When the collector found which application held the socket,
+  that application's component (the same one that `dependsOn` its libraries) `dependsOn` the record. A record whose
+  application was not identified gets no application, and says that it was not identified, which does not mean there
+  is none. No relation is made between a record and a library: an app key shared with a library does not show that the
+  connection used it.
+- **What is not recorded is left out, not guessed.** The role and the port are kept as stored, each on its own: a
+  record from an older version can have a port and no role, and keeps its port. A port of 0, a missing cipher or group,
+  missing times and a zero count are left out. The protocol version is not observed and is never set.
+- **Client and server records are not added up.** The document holds this node's records only, and the observing
+  node is always this node. When both nodes observe one connection, each node's document has its own record; adding
+  client and server records does not count connections. One connection pattern can also be several records when the
+  application was identified for some connections and not others. `metadata` gives the number of records with this
+  note, and the command's summary says "connection records (this node's own; not a count of connections)".
+- The rules are in the [inventory command reference](https://github.com/randyinthedev-hash/pqcota-inventory/blob/main/cmd/README.md#pqcota-inventory).
+- **Continuous integration builds the release bundles for arm64.** The `ci` workflow of `pqcota` now has a
+  `cross-build` job for `amd64` and `arm64` that builds the two Linux bundles of the release (the node collectors and
+  the controller programs) statically, as the release workflow does. Before, arm64 was first built by the release
+  workflow after tagging. These are the two `cross-build` checks that `main` requires.
+- **Go toolchain.** The published programs are built with Go 1.26.12 and `golang.org/x/net` v0.64.0, as in v0.23.0.
+  `govulncheck` found no vulnerabilities in the five repositories.
+- **Tests.** Records for TLS (client, with a group, cipher, times and an application), SSH (server, the peer an
+  address only), QUIC, an unknown protocol and role, and a record with a port and no role; that records differing only
+  in the group, the cipher, the detection method or the app key kind, or in where a `|` falls, all stay, with unique
+  hashed `bom-ref`s, whatever the input order; that two stored records with one identity are merged as the inventory
+  merges them; that the grade stays a property; and that only the application that held the socket relates to a
+  record. Removing the cipher from the `bom-ref` makes the test fail. Generated documents, one of them with five
+  records, passed the official CycloneDX 1.6 schema with no duplicate `bom-ref` and no dependency pointing outside
+  the document.
+
+  Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+
+### Fixed
+
+- **The demo's expected output showed four records where a run shows more.** From v0.18.0 a node also records the
+  connections it accepted, so the discovery view lists a client and a server record for each connection; the sample
+  in `demo/expected-output` and the excerpt in the PQC migration primer still showed only the client side. The sample
+  is now the output of a v0.23.0 run, with its whole console log next to it. It says that the number of records (10
+  in that run) and the number not attributed to an application (`@?`) are what that run saw, not values to expect,
+  and why one connection can be two records. The primer shows one client and one server record of the same connection
+  and says not to add them up. Nothing the programs printed was wrong.
+- **The release notes link on the site's landing page pointed at `main`**, while the documentation pages link to the
+  release they were built from. It now points at the release too. From the next deployment of the site, which uses
+  this release, the link follows the release.
+
+### Compatibility
+
+- No change to the contract, the ruleset version, the content fingerprint rule, the signature or the database schema.
+- A document exported by v0.24.0 has more components than one exported by v0.23.0 from the same snapshot (one per
+  record, and an application for each app key found only on records). `pqcota:edges_not_exported` is replaced by
+  `pqcota:edges_exported`. A tool that reads only libraries and algorithms is not affected: the new components are
+  `protocol` assets.
+
+### Known limitations
+
+- **One node and one snapshot per run.** Exporting several nodes at once is planned for the next release.
+- **The records of one connection seen from both nodes are not paired.** Each node's document has its own; which
+  records describe the same connection is not stated.
+- **The protocol version is not recorded,** so it is never in the document.
+- The other limitations of v0.23.0 are unchanged, except that communication edges are now exported.
+
+---
+
 ## v0.23.0 — A stored snapshot can be exported as CycloneDX (2026-12-17)
 
 **Goal** — hand what pqcota observed on a node to tools outside pqcota as a standard CycloneDX 1.6 document, built
