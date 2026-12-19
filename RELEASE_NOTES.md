@@ -69,6 +69,99 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.26.1 — A security fix for collector signatures (2026-12-19)
+
+**Goal** — fix a security defect in the signatures that collectors put on their results. Details are in the security
+advisory [GHSA-jh79-7whp-v36r](https://github.com/randyinthedev-hash/pqcota/security/advisories/GHSA-jh79-7whp-v36r). **The contract's fields, the ruleset version and the content fingerprint rule are
+unchanged.** What changed: the form collectors sign, how `pqcota-ingest` checks signatures, the hash that identifies a
+kept source result, and one column added to the refusal table.
+
+**Upgrade `pqcota-ingest` first, then the collectors.** One release is five tags, as before. An earlier
+`pqcota-ingest` refuses results signed by v0.26.1 collectors (see Upgrading).
+
+### Security
+
+- **A collector signature could stay valid on a changed result.** *Which version it entered in:* the signed form is
+  the same since v0.1.0; the reproduced case needs the application key of observed connections, added in v0.3.0.
+  *What came out wrong:* see the advisory. Collectors now sign a form in which every field carries its length, marked
+  `ed25519-c2:`. `pqcota-ingest` still checks signatures in the old form (`ed25519:`),
+  but only for results whose signed bytes can be read back in one way only; other old-form results are refused with the
+  field named.
+
+### Upgrading
+
+- **Order.** Upgrade every `pqcota-ingest` that loads results, then the collectors on the nodes (`pqcota-netcap`,
+  `pqcota-nodescan`, `pqcota-jvmscan`, `pqcota-cngscan`, `pqcota-declare`, `pqcota-declare-attribution`).
+  `collector.jar` signs nothing and did not change.
+- **What an earlier `pqcota-ingest` does with a new signature.** It does not know the `ed25519-c2:` form. With a key file
+  or collector-bound keys it refuses the result as `no signature`. With `PQCOTA_VERIFY_KEY` as a plain key list, it
+  refuses it as a signature mismatch. Without any key it does not check signatures, and loads the result as unverified.
+- **Results already signed by earlier collectors keep loading**, unless a value in them is one the old form cannot carry
+  unambiguously. Then the result is refused with the field named, for example
+  `the v1 signed form of this result is ambiguous: envelope.machine.ips[0] is empty`, and has to be collected again with
+  a v0.26.1 collector. The values are:
+  - `>` in the node ID of a connection, or `@` in the node ID of its peer;
+  - `/` in the address, group, cipher or application kind of a connection;
+  - a line break, or a NUL character, in any field of a connection; a NUL character in the envelope, the format strings,
+    the CBOM or the completeness note;
+  - `|` or a NUL character in a machine identity field; `,` or an empty entry in its IP list;
+  - a timestamp that is not valid, or exactly 1970-01-01T00:00:00Z.
+
+  The released v0.26.0 collectors wrote none of these in our tests (see Built). A node ID given to a collector can still
+  contain `>` or `@`. A `/` in a node ID is accepted, so `host://local` and path-like node IDs load as before.
+  `pqcota-ingest -verify-keys` shows the form of each result (`v2`, `v1`, `no`) and the reason a result would be
+  refused, without storing anything.
+- **Source results are identified by a new hash.** New source results get `pqcota-result-canonical/v2`. Source results
+  stored before keep their `pqcota-result-canonical/v1` hash and are not rewritten. When the same result is loaded
+  again, it is linked to the row already kept, under that row's rule and hash, so loading the same results again still
+  returns the existing observation. `pqcota-inventory -source-result` takes either rule.
+- **A kept source result is reused only when it is the same result.** If a received result matches a kept row by hash,
+  the stored copy and the received result are compared in the new form first. If they differ:
+  - nothing is written for that node: none of its results in this load;
+  - the other nodes are still loaded;
+  - after the node's changes are rolled back, a refusal entry of kind `source-conflict` is kept with the new hash and its
+    rule; if that entry cannot be written, standard error says so;
+  - `pqcota-ingest` exits with status 1, and standard error names the node, the hash rule and hash, and when the stored
+    copy was first kept.
+- **Database.** The refusal table gets a `hash_rule` column. Refusal entries stored before get the v1 rule when they
+  carry a hash, and an empty rule when they do not. With `PQCOTA_AUTO_DDL=0`, run `pqcota-inventory -init-schema` of
+  v0.26.1 before loading; otherwise `pqcota-ingest` adds the column when it opens the store.
+- **Do not go back to an earlier `pqcota-ingest` on the same database.** It looks up source results only by the v1 hash,
+  so a result kept under the new hash would be kept a second time. This was read from the code, not tested.
+
+### Built
+
+- **Go toolchain.** The published programs are built with Go 1.26.12, as in v0.26.0.
+- **Tests.**
+  - Generated results, with and without separator characters in every field, empty IP entries, missing and empty
+    envelopes, machine identities and completeness, and invalid timestamps: each old-form result that is accepted reads back to the same result,
+    with records, IP addresses and layers compared after sorting. Of each pair of results that the tests list as ones
+    the old form cannot tell apart, at least one is refused. The new form reads back to the same result for all of them.
+  - For 600 generated results, the tests enumerated about 4.5 million alternative readings of the same old-form bytes
+    and checked each; all were refused. This is a check over the generated samples, not over every possible input.
+  - Results signed by the released v0.26.0 collectors with a test key were all accepted in the old form: `pqcota-netcap`
+    on a server and a client, `pqcota-nodescan`, `pqcota-jvmscan` on three paths, `pqcota-declare`,
+    `pqcota-declare-attribution`, and `pqcota-cngscan` on Windows 11.
+  - Fixed values for both forms; a signature is checked only in the form its prefix names.
+  - Loading after the upgrade returns the observation stored before it, against PostgreSQL and in memory. A node with an
+    old-form result and a new-form result, loaded again in another order, with duplicates and by four loads at once,
+    returns the same source results and observation.
+  - A changed result with a kept hash, under either rule, is a `source-conflict`: the node is rolled back, the other
+    node is loaded and the command exits with 1. The same when the refusal entry cannot be written.
+  - Removing any of the checks above, or computing the observation key before linking to the kept row, makes these
+    tests fail.
+
+  Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
+  included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+
+### Known limitations
+
+- **Old-form signatures are still accepted** when they meet the conditions above. Refusing them all is planned for
+  v0.27.0, as a setting.
+- The other limitations of v0.26.0 are unchanged.
+
+---
+
 ## v0.26.0 — The network collector keeps each negotiation result as its own record (2026-12-18)
 
 **Goal** — within one capture window, `pqcota-netcap` kept one record per peer, port, protocol, role and application,
