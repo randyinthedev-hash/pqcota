@@ -153,9 +153,40 @@ kept source result, and one column added to the refusal table.
 
   Before tagging, the release candidate passed `make all` (the documentation and prose gates of the five repositories
   included), `go test` in the five repositories against PostgreSQL, and `govulncheck`.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.26.1` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.26.1 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.26.1, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.26.1` and
+    the tag commit `c7f924c`. For six representative files, a copy with one byte changed, the `v0.26.0` tag and the
+    `v0.26.0` commit were each refused;
+  - the earlier `-cbom` checks passed again with the released programs.
+- **The released programs** (`pqcota-netcap`, `pqcota-ingest` and `pqcota-inventory` of v0.26.0 and v0.26.1, their
+  SHA-256 matching each release's manifest):
+  - in one capture window, v0.26.0 `pqcota-netcap` signed in the old form and v0.26.1 in the new form, on both nodes;
+  - the case described in the advisory was accepted by v0.26.0 `pqcota-ingest` with a key file, and refused by v0.26.1
+    with the field named; the same change to a new-form result was refused as a signature mismatch;
+  - v0.26.1 `pqcota-ingest` accepted the unchanged results of both versions; v0.26.0 refused the new-form results,
+    with a key file as `no signature` and with `PQCOTA_VERIFY_KEY`;
+  - against PostgreSQL, results loaded by v0.26.0 and loaded again by v0.26.1 returned the stored observations, with no
+    new source result; a node with an old-form and a new-form result, also loaded by four `pqcota-ingest` at once, made
+    one observation and was reused when loaded again; `-source-result` read the kept v1 row;
+  - a result changed as in the advisory, loaded without a key so that its signature was not checked, matched the kept
+    original by its v1 hash and was stopped as a `source-conflict`: exit 1, nothing written for that node, the other
+    node processed, and a refusal entry with the new hash kept.
 
 ### Known limitations
 
+- **Several `pqcota-ingest` started at once can fail with a deadlock when opening the store.** Each one applies the
+  schema again in one transaction when it opens the store, and some tables are locked in an order that can deadlock
+  between them: `could not open the store: ERROR: deadlock detected`. The run that fails writes nothing and exits with
+  status 1; run it again. With `PQCOTA_AUTO_DDL=0` (and the schema created with `pqcota-inventory -init-schema`) it
+  did not happen. Four at once against a database that already had the schema, ten times: v0.26.0 failed 12 of 40,
+  v0.26.1 13 of 40, and none of 40 for either version with `PQCOTA_AUTO_DDL=0`. Releases before v0.26.0 were not
+  checked.
 - **Old-form signatures are still accepted** when they meet the conditions above. Refusing them all is planned for
   v0.27.0, as a setting.
 - The other limitations of v0.26.0 are unchanged.
