@@ -69,6 +69,63 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.27.0 — Asset scope rules can name a node (in preparation)
+
+**Goal** — an asset scope rule applied to every node. Removing one asset from management on one server (for example
+the `libcrypto` of an operating system package) removed it on every node that used the same library
+([pqcota#10](https://github.com/randyinthedev-hash/pqcota/issues/10)). This release adds a `node` column, so a rule
+can apply to one node. **The contract, the ruleset version, the content fingerprint rule, the signature and the
+database schema are unchanged.**
+
+> **Before you write a `node` column, upgrade every `pqcota-ingest` that reads the same policy file.** An ingest of
+> v0.26.1 or earlier drops the sixth column and applies the rule to **every node**: an `exclude` written for one node
+> removes that asset from management everywhere, and the load summary only shows a larger excluded count.
+
+### Built
+
+- **A sixth column, `node`.** A rule with a node applies only to the snapshot of that node. The value is compared
+  exactly with the snapshot's node ID (the results' `target_node_id`). It is not a pattern: only an empty cell means
+  every node, and `*` is the literal node ID `*`. Rules without a node apply to every node, as before, and the last
+  rule that matches still decides. So "managed everywhere, excluded on one node" and "excluded everywhere, kept on one
+  node" are written with the order of the rules.
+- **The `node` column is read only under the header `action,runtime,lib,app_key,note,node`.** A file with the
+  five-column header, or with no header, has five columns.
+- **A policy file that does not line up stops the load before anything is stored.** A header with other names or
+  another order, or a value beyond the columns of the file, is refused with the row and the column. Nothing is
+  written: no source result, observation or snapshot. A note that contains a comma must be in double quotes.
+- **Changing a rule for one node reprocesses only that node.** The processing conditions recorded with an observation
+  now hold only the rules that apply to its node. Adding, changing or removing a rule for one node leaves the other
+  nodes' conditions as they were, so loading the same results again returns their existing observation (`reused`). A
+  policy without a `node` column gives the same conditions as before, so loading the same results again after the
+  upgrade returns the existing observations.
+- **A rule that names a node not in the load is reported.** The summary prints
+  `note: asset scope rule N names node "…", which is not in this load — it decided nothing here`. The exit status does
+  not change, since loading only some nodes is normal.
+
+### Fixed
+
+- **Going back to earlier processing conditions left the current snapshot at the later ones.** Loading the same results
+  under conditions X, then Y, then X again returned the first X observation for the last load. No new observation was
+  made, so the node's current snapshot, the inventory view, `-snapshot` and the CycloneDX export stayed at the result
+  of Y while the policy file said X. Entered in v0.21.0, with the reuse of observations. The last load now makes a new
+  observation, marked as a reprocessing, and the current snapshot follows X. Loading the same conditions again still
+  returns that observation, and concurrent loads of the same switch make one observation. Resending older results after
+  newer ones is unchanged: it returns the older results' observation and the current snapshot stays.
+- **The command reference said that `include` beats `exclude`.** The last rule that matches decides, as the code has
+  always done; the reference now says so. The wording entered with the English command reference in v0.10.0. No
+  output was wrong; a policy written from that sentence, with an `include` before an `exclude`, was decided by the
+  later `exclude`.
+
+### Compatibility
+
+- A policy file with five columns and a note without a comma is read and applied as before.
+- **A policy row with a value after the fifth column is now refused.** Earlier versions dropped it, so a note with an
+  unquoted comma lost the text after the comma. Put such a note in double quotes. It is refused, not read as a node,
+  so an existing policy does not change its reach without notice.
+- `scope.AssetPolicy.Managed` and `Apply` in `pqcota-common` take the node ID as their first argument.
+
+---
+
 ## v0.26.1 — A security fix for collector signatures (2026-12-19)
 
 **Goal** — fix a security defect in the signatures that collectors put on their results. Details are in the security
