@@ -142,6 +142,35 @@ the content fingerprint rule and the signature are unchanged. The database gains
   the current snapshot stayed at the other conditions. With the step that closes a node removed, a new observation
   could be restored after pruning had removed the normal load's records. Both checks failed in both stores, as
   expected.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.28.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.28.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.28.0, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.28.0` and
+    the tag commit `c29dedd`. For six representative files, a copy with one byte changed, the `v0.27.0` tag and the
+    `v0.27.0` commit were each refused.
+- **The released programs with the restore API.** A test program built from the `v0.28.0` tag modules called
+  `RestoreObservation`; the released `pqcota-ingest`, `pqcota-inventory`, `pqcota-prune` and `pqcota-nodescan` (their
+  SHA-256 matching the manifest) did the collection, the loads, the views and the pruning. Two nodes were collected next
+  to nginx and HAProxy and loaded into PostgreSQL. Each of six databases was created with
+  `pqcota-inventory -init-schema`, which made 17 tables including the two restore tables; every later command ran
+  with `PQCOTA_AUTO_DDL=0`.
+  - a history of four observations, one of them made by going back to earlier conditions, was restored into an empty
+    database: keys, times, source results, snapshots, attempts and the current snapshot are the same as the original,
+    sending it again gave "already present" for each, and `-observations` and `-observation` show the restore marks;
+  - the same three loads on the original and on the restored database made the same decisions and the same keys,
+    including a new key for going back to earlier conditions;
+  - four restores of the same history at once wrote each observation once and gave "already present" for the rest;
+  - against a pruning cut, observations loaded before it and at it were refused without the explicit allowance and
+    wrote nothing; with it they were restored and marked as older than the cut, and sending them again gave "already
+    present". An observation after the cut was restored without the allowance;
+  - after a normal load that returned a restored observation, restoring was refused; pruning that load's records kept
+    the restore records, marked as pruned, and closed the node, and restoring stayed refused. After a normal load that
+    made a new observation, restoring was refused before and after pruning, and pruned observations were refused when
+    sent again. No refusal wrote any rows.
 
 ### Fixed
 
