@@ -69,6 +69,96 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.28.0 — A node's history can be restored from a kept copy (2026-12-20)
+
+**Goal** — a way to write a node's observation history back from a kept copy: when moving to a new database, or after
+losing one ([pqcota#11](https://github.com/randyinthedev-hash/pqcota/issues/11)). A normal load cannot do this. It gives
+each observation a new number and the time of the load, so the history would show the day it was moved, not the days
+it was observed. This release adds a programming interface for a migration tool. **The contract, the ruleset version,
+the content fingerprint rule and the signature are unchanged. The database gains two tables.**
+
+> **Run `pqcota-inventory -init-schema` after upgrading.** Until the two new tables exist, the query commands stop and
+> ask for it. With `PQCOTA_AUTO_DDL=0`, so do the writing commands.
+
+### Upgrading
+
+- **Schema.** Run `pqcota-inventory -init-schema` once, as the schema owner. It adds `pqcota_observation_restores` and
+  `pqcota_restore_closures` and changes nothing else. Programs of v0.27.0 keep working on the upgraded database.
+- **Upgrade every `pqcota-ingest` together.** The key of an observation made when a node goes back to earlier
+  processing conditions (X, then Y, then X again) is now built from the previous observation's key, not its number.
+  An ingest of v0.27.0 and one of v0.28.0 loading the same node would give the same switch different keys, and the
+  second would make a second observation instead of returning the first. Keys already stored are not changed.
+- **Collectors** did not change; upgrade them in any order.
+- **Go toolchain.** The published programs are built with Go 1.26.12, as in v0.27.0.
+
+### Built
+
+- **`history.ObservationRestorer`** in `pkg/inventory/history`, for the in-memory store and PostgreSQL. A migration tool
+  reads each observation from the kept copy and passes it in: its key, the original number, the time it was loaded,
+  its source results (with the time each was first stored), its snapshot (with the time it was made) and its load
+  attempts (with their times and signature checks). These are written as given. The observation gets a new number in
+  the new database, and the restore is recorded beside it with the original number and the time of the restore.
+- **What is checked, and what is not.** The copy must agree with itself: each source result's hash under its hash
+  rule (a v1 result must also pass the v1 checks), the key of its set of results, the observation key, the snapshot's
+  content fingerprint, the first attempt having made the observation and the rest having reused it, and the
+  reprocessing mark. **This is a consistency check, not proof that the copy is genuine.** A copy whose results and
+  hashes were changed together passes, and the signature checks in the load attempts are copied as recorded, not done
+  again. Restore only a copy you trust. Writing needs the same database privilege as loading.
+- **Order and repetition.** A node is restored in the order of the original numbers. Times are kept as received and
+  are not used for the order, so observations with the same time are restored as given. Sending an observation that
+  is already restored again writes nothing and says it is already present; the same key with other content is
+  refused. So a restore that stopped halfway can be sent again from the start.
+- **A node with normal loads is not restored into.** A node that already has observations from normal loads is
+  refused. Once a normal load has been recorded on a restored node, whether it made a new observation or returned an
+  existing one, no new observation is restored there; sending one that is already restored is still answered as
+  already present.
+- **Pruning.** An observation whose load time is at or before a pruning cut on that node is refused unless the
+  migration tool allows it explicitly; one restored that way is marked, and the next pruning may remove it again.
+  When pruning removes a restored observation, its observation, links, attempts and snapshot go as for any other, and
+  the restore record stays as an audit trail; that observation cannot be restored again. If pruning removes the records
+  of a normal load made after a restore, the node is first marked closed to restoring, so removing those records does
+  not reopen it.
+- **`-observations` and `-observation` mark restored observations**: when each was restored and its number in the
+  original history, `older than a pruning cut` where that applies, and `recorded before the restore` on its load
+  attempts.
+- **Keys made after a restore cannot meet restored keys.** The key for going back to earlier processing conditions
+  held the previous observation's number. A restore gives observations new numbers, so a key computed later could
+  equal one stored in the restored history and return that old observation. It now holds the previous observation's
+  key, which a restore keeps.
+- **Tests.** With the in-memory store and PostgreSQL:
+  - a history of two nodes (switching conditions back and forth, an older result sent again) restored into an empty
+    store gives the same keys, times, source results, snapshots, reprocessing marks, attempts and current snapshot;
+    the same holds with every time set to one value;
+  - normal loads after the restore make the same decisions as on the original;
+  - sending the restored observations again gives "already present" for each, and changed content is refused;
+  - restoring is refused after a normal load that made an observation and after one that returned one, while another
+    node can still be restored;
+  - 17 kinds of bad input, wrong order or a node that cannot take a restore are refused and write nothing;
+  - at, before and after a pruning cut, with and without the explicit allowance;
+  - pruning a restored observation, and pruning the records of a normal load after a restore.
+
+  Two checks were run against the code without the change. A history with number-based keys was restored into a store
+  that numbers differently. With the old key, the fourth load after the restore returned a restored observation and
+  the current snapshot stayed at the other conditions. With the step that closes a node removed, a new observation
+  could be restored after pruning had removed the normal load's records. Both checks failed in both stores, as
+  expected.
+
+### Fixed
+
+- **The command reference did not say that a malformed asset scope policy stops with status 2** (since v0.27.0, which
+  added the check). It now says so, in English and Korean: the load stops before the store is opened, names the row
+  and the column, and stores nothing. The program already behaved that way.
+
+### Compatibility
+
+- Two tables are added (17 in all for `-init-schema`); no table or column is changed or removed.
+- The keys of observations made by going back to earlier conditions differ between v0.27.0 and v0.28.0 (see Upgrading).
+  `history.ReturnObservationKey` stays, for checking keys stored by v0.27.0; new keys use
+  `history.ReturnObservationKeyV2`.
+- `history.Observation` gains `RestoredAt`, `OriginalSeq` and `RestoredBeforeRetention`.
+
+---
+
 ## v0.27.0 — Asset scope rules can name a node (2026-12-19)
 
 **Goal** — an asset scope rule applied to every node. Removing one asset from management on one server (for example
