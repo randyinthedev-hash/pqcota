@@ -122,6 +122,36 @@ database schema are unchanged.**
   its existing observation each time; five malformed policy files stopped with exit status 2 and left no source result,
   observation or snapshot. The processing conditions of a policy without a `node` column were compared with the values
   computed by the v0.26.1 source and are the same.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.27.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.27.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.27.0, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.27.0` and
+    the tag commit `94bf24c`. For six representative files, a copy with one byte changed, the `v0.26.1` tag and the
+    `v0.26.1` commit were each refused.
+- **The released programs** (`pqcota-nodescan`, `pqcota-ingest` and `pqcota-inventory` of v0.27.0 and v0.26.1, their
+  SHA-256 matching each release's manifest). Two nodes were collected next to nginx with the same two libraries, and
+  loaded into PostgreSQL. The schema was created with `pqcota-inventory -init-schema`, and every load ran with
+  `PQCOTA_AUTO_DDL=0`.
+  - a rule for one node excluded a library on that node only, and an `include` after the `exclude` brought it back;
+    changing the rule and removing it reprocessed that node only. The other node, to which no rule applied, returned
+    its existing observation at every load (18 of 19 attempts reused, one observation);
+  - X → Y → X made a new observation, and the current snapshot went back to the snapshot of the first X; loading X
+    again, and four loads of X at once, made no new observation; four loads at once right after a switch to X made
+    one observation. The observation and attempt counts matched at every step;
+  - after newer results of one node, loading its older results again returned their observation and the current
+    snapshot stayed at the newer ones;
+  - a rule naming a node not in the load printed the `note:` line, with exit status 0;
+  - the CycloneDX export of the current snapshot counted the excluded library and carried the note that exclusion is
+    not absence, only on the node where it was excluded;
+  - a five-column policy loaded by v0.26.1 and loaded again by v0.27.0, from the same file and from the same rules
+    without a header, returned the existing observations;
+  - a header with another name or order, a value beyond the columns (six-column header, five-column header, no
+    header) and an unquoted comma in a note (with and without the header) each stopped with exit status 2 before the
+    store was opened. No source result, observation, snapshot, attempt or refusal entry was written.
 
 ### Fixed
 
