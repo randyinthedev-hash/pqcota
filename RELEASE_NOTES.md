@@ -69,7 +69,7 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
-## v0.27.0 — Asset scope rules can name a node (in preparation)
+## v0.27.0 — Asset scope rules can name a node (2026-12-19)
 
 **Goal** — an asset scope rule applied to every node. Removing one asset from management on one server (for example
 the `libcrypto` of an operating system package) removed it on every node that used the same library
@@ -77,9 +77,22 @@ the `libcrypto` of an operating system package) removed it on every node that us
 can apply to one node. **The contract, the ruleset version, the content fingerprint rule, the signature and the
 database schema are unchanged.**
 
-> **Before you write a `node` column, upgrade every `pqcota-ingest` that reads the same policy file.** An ingest of
-> v0.26.1 or earlier drops the sixth column and applies the rule to **every node**: an `exclude` written for one node
-> removes that asset from management everywhere, and the load summary only shows a larger excluded count.
+> **Upgrade every `pqcota-ingest` that reads the policy file first. Only then deploy a policy with a `node` column.**
+> An ingest of v0.26.1 or earlier drops the sixth column and applies the rule to **every node**: an `exclude` written
+> for one node removes that asset from management everywhere, and the load summary only shows a larger excluded count.
+
+### Upgrading
+
+- **Order.** First upgrade every `pqcota-ingest` that is given the policy file with `-scope-assets`, on every host and
+  in every scheduled job. Then write the `node` column into the policy and deploy it. An ingest that was missed does not
+  refuse the new file: it reads five columns and applies each node rule to every node, without an error.
+- **Check before you deploy the policy.** Run each `pqcota-ingest` with `--version` and see `v0.27.0` or later.
+- **Existing policy files** without a `node` column are read and applied as before, and give the same processing
+  conditions, so loading the same results again after the upgrade returns the existing observations (`reused`). The
+  exception is a row with text after a fifth column, usually a note with an unquoted comma: it is now refused before
+  anything is stored (see Compatibility).
+- **Collectors** did not change in what they produce; upgrade them in any order. The database schema did not change.
+- **Go toolchain.** The published programs are built with Go 1.26.12, as in v0.26.1.
 
 ### Built
 
@@ -101,20 +114,27 @@ database schema are unchanged.**
 - **A rule that names a node not in the load is reported.** The summary prints
   `note: asset scope rule N names node "…", which is not in this load — it decided nothing here`. The exit status does
   not change, since loading only some nodes is normal.
+- **Tests.** With the in-memory store and PostgreSQL: X → Y → X makes a new observation and the current snapshot follows
+  X; loading X again reuses it; switching back and forth five times gives five distinct observations; concurrent loads
+  of the same switch make one observation (with the node lock, and with the lock removed in a test); resending older
+  results still leaves the current snapshot at the newer ones. Through `pqcota-ingest` on PostgreSQL: adding, changing
+  and removing a rule for one node reprocessed only that node while the other node, to which no rule applied, returned
+  its existing observation each time; five malformed policy files stopped with exit status 2 and left no source result,
+  observation or snapshot. The processing conditions of a policy without a `node` column were compared with the values
+  computed by the v0.26.1 source and are the same.
 
 ### Fixed
 
-- **Going back to earlier processing conditions left the current snapshot at the later ones.** Loading the same results
-  under conditions X, then Y, then X again returned the first X observation for the last load. No new observation was
-  made, so the node's current snapshot, the inventory view, `-snapshot` and the CycloneDX export stayed at the result
-  of Y while the policy file said X. Entered in v0.21.0, with the reuse of observations. The last load now makes a new
+- **Going back to earlier processing conditions left the current snapshot at the later ones** (since v0.21.0, which
+  introduced the reuse of observations). Loading the same results under conditions X, then Y, then X again returned
+  the first X observation for the last load. No new observation was made, so the node's current snapshot, the
+  inventory view, `-snapshot` and the CycloneDX export stayed at the result of Y while the policy file said X. The last load now makes a new
   observation, marked as a reprocessing, and the current snapshot follows X. Loading the same conditions again still
   returns that observation, and concurrent loads of the same switch make one observation. Resending older results after
   newer ones is unchanged: it returns the older results' observation and the current snapshot stays.
-- **The command reference said that `include` beats `exclude`.** The last rule that matches decides, as the code has
-  always done; the reference now says so. The wording entered with the English command reference in v0.10.0. No
-  output was wrong; a policy written from that sentence, with an `include` before an `exclude`, was decided by the
-  later `exclude`.
+- **The command reference said that `include` beats `exclude`** (since v0.10.0, with the English command reference). The
+  last rule that matches decides, as the code already did in v0.10.0; the reference now says so. No output was wrong,
+  but a policy written from that sentence, with an `include` before an `exclude`, was decided by the later `exclude`.
 
 ### Compatibility
 
