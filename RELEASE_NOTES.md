@@ -69,6 +69,173 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.29.0 — JCA observations carry the JDK version and each provider's version (2026-12-20)
+
+**Goal** — show which JDK and which provider versions a Java deployment runs, not only which providers are present
+([pqcota#12](https://github.com/randyinthedev-hash/pqcota/issues/12)). A finding said `providers=12` but not whether
+the JDK was 17.0.19 or 21.0.13, or whether Bouncy Castle was 1.79 or 1.85. Each JVM variant now carries the JDK as two
+sources report it and the full provider chain with versions. The same release changes how stored snapshots are told
+apart: a new content fingerprint (v2) whose fields carry their lengths, and keys that no longer join values with `|`.
+**The contract gains fields, the ruleset version becomes `pqcota-enrich/v5`, snapshots are compared by the v2
+fingerprint, and the database gains one column.**
+
+> **Upgrade every controller program first and run `pqcota-inventory -init-schema`. Only then upgrade `pqcota-jvmscan`
+> and `collector.jar`.** Once a node has a stored snapshot with the new fields, programs of v0.28.0 and earlier can no
+> longer read that node's history or the full view (see Rolling back). The new fields appear only in results from the
+> new collectors, so until the collectors are upgraded the controller can still be rolled back.
+
+### Upgrading
+
+- **Order.**
+  1. **All controller programs, together.** That is the whole `pqcota-ctl` bundle: on the inventory side
+     `pqcota-ingest`, `pqcota-inventory`, `pqcota-prune`, `pqcota-cbom-ingest`, `pqcota-source-evidence` and the rest;
+     on the provisioning side `pqcota-approve`, `pqcota-provision` and `pqcota-records`. Do not leave a program of an
+     earlier version reading the same database.
+  2. **`pqcota-inventory -init-schema`**, once, as the schema owner. It adds the column `content_hash_v2` to
+     `pqcota_snapshots` and changes nothing else; the number of tables stays 17. Until the column exists, the query
+     commands stop and ask for it.
+  3. **The JVM collector: `pqcota-jvmscan` and `collector.jar`, together.** The other collectors report nothing new
+     and can be upgraded in any order.
+- **An earlier controller with results from the new collector.** The collection result message is unchanged; the new
+  values are JSON attributes inside its CBOM. A v0.28.0 `pqcota-ingest` loads such a result and leaves the new values
+  out. After the controller is upgraded, loading the same result again fills them, because the ruleset version differs.
+  Both were tested.
+- **Rolling back.** Earlier programs refuse a stored snapshot that has the new fields, naming the first one they do not
+  know (`unknown field "providers"`). We tested the v0.28.0 programs on a database where one node had such a snapshot,
+  next to a database without one:
+  - `pqcota-inventory` (the full view), `-history`, `-snapshot` of that snapshot and a `-diff` that includes it stop
+    with status 1. `-snapshot` of an older snapshot of the same node still works;
+  - `pqcota-provision --dsn` with an action on that node prints the playbook, then stops with status 1 while reading
+    the history, and records nothing. Without `--dsn` it generates the playbook as before;
+  - `pqcota-prune` stops with status 1, also when it only shows a plan;
+  - `pqcota-approve --dsn` and `pqcota-records` worked with the plan we used. `pqcota-approve` reads stored snapshots
+    only for an action based only on source evidence, or with a guide; that case was not tried;
+  - `pqcota-ingest` still loads into that node. Once its snapshot is the newest, the full view and
+    `pqcota-provision --dsn` work again. `-history`, `pqcota-prune` and a `-diff` that includes the new snapshot stay
+    refused for as long as that snapshot is kept.
+
+  On the control database, every one of these commands worked.
+- **What the first loads after the upgrade show.**
+  - **After the controller is upgraded**, the first load of each node stores a new snapshot even when nothing changed.
+    Snapshots are now compared by the v2 fingerprint, and snapshots stored before have no v2 value; the ruleset version
+    also differs. The new snapshot has the same assets, so `-diff` against the previous one shows no asset changes.
+    From the second load on, identical results fold into one snapshot as before.
+  - **After the collector is upgraded**, every JCA finding shows as `changed` once in `-diff`: the JDK and provider
+    versions are now observed. Their asset IDs stay the same.
+  - **JVMs in one deployment may be counted as more variants.** A variant now also separates the JDK and every
+    provider's version, class and services. Two JVMs with the same provider names, one read by attaching and one by the
+    static fallback, were one variant and are now two, because only the attached one has versions.
+- **Finding IDs.**
+  - **They stay the same** for every finding whose node ID, name, runtime, fork and path contain no `|`, and for JCA
+    findings whose result names the kind of application key, whose ID already had a form without separators.
+  - **A finding that has `|` in one of those parts gets a new ID**, in a new form (`pqcota-finding-id/v2`). Before, two
+    different findings could get the same ID that way. Such a finding shows once as removed and added in `-diff`. A plan
+    that names its old ID no longer finds it, so plan it again.
+- **The v1 content fingerprint is unchanged.** It is still computed and stored for every snapshot, and plans and other
+  references that hold a v1 value find their snapshot as before. The CBOM property `pqcota:snapshot.content_fingerprint`
+  is still v1; `pqcota:snapshot.content_fingerprint_v2` is added.
+- **Go toolchain.** The published programs are built with Go 1.26.12, as in v0.28.0.
+
+### Built
+
+- **The JVM collector reports the JDK from two sources.**
+  - The attached agent reports the running JVM's `java.vendor`, `java.vendor.version`, `java.version` and
+    `java.runtime.version`. The static fallback cannot, so it has none.
+  - The collector also reads `<JAVA_HOME>/release`, through the target process's own root (`/proc/<pid>/root`).
+  - **When the two versions differ**, the variant lists the fields in `jdkMismatch`, and the result's note gives both
+    values and says the JDK at that path may have been replaced after the JVM started. The cause is not decided. The
+    vendor strings are not compared: on Temurin 8 the running JVM says `Temurin` and the release file
+    `Eclipse Adoptium`.
+- **Each provider's version.** The agent reports every provider in chain order with its name, version, class, whether
+  its services were seen, and its PQC services. It also says how the version was read: `getVersionStr()` (`str`, Java 9
+  and later) or `getVersion()` (`double`, Java 8). The static fallback reports the names from `java.security`, without versions.
+  The JVM collector's version is now `0.2.0`.
+- **Contract.** `JcaInstance` gains `jdk_runtime`, `jdk_release`, `jdk_mismatch` and `providers`. `JcaAxes` gains
+  `providers` and `providers_summary`. The new messages are `JdkIdentity` and `JcaProvider`, and the new enum is
+  `JcaVersionMethod`. Normalization refuses a result that contradicts itself: providers on a variant whose chain was
+  not observed, provider names that differ from the observed chain, a `jdkMismatch` that the two sources do not give,
+  an unknown way of reading a version, or PQC services on a provider whose services were not seen.
+- **A finding shows a value only when every variant has it, and it is the same.**
+  - This holds for `jdk_vendor` and `jdk_version` separately, and for the provider chain with all its fields.
+  - Otherwise the finding says why, in this order, joined by `; `: `varies (N variants)`,
+    `sources disagree in M of N variants`, `not observed in U of N variants`. A known value is not written as the
+    finding's value when another variant is unknown. The value of each variant is in its instance.
+  - When no variant has the value, it is empty, as for results from earlier collectors.
+  - The existing fields `provider_set`, `pqc_readiness` and `fips_validation` keep their rules. So when variants
+    differ only in a provider's version, `provider_set` has the chain and `providers` is empty.
+
+  | Variants | `jdk_version` |
+  |---|---|
+  | two JVMs, one attached (21.0.13), the other's JDK unknown | `not observed in 1 of 2 variants` |
+  | one JVM, the running JVM says 21.0.13 and the release file 21.0.99 | `sources disagree in 1 of 1 variants` |
+  | JDK 21.0.13 and 21.0.11 | `varies (2 variants)` |
+  | Temurin 8 | `1.8.0_492`, vendor `Temurin (release file: Eclipse Adoptium)` |
+
+- **Views and exports.** The JCA line of the inventory view and of `-diff` shows `jdk=`, `vendor=` and
+  `provider_versions=`, and `-snapshot` shows each variant's JDK. A CycloneDX export adds `pqcota:jca.providers` (JSON),
+  `pqcota:jca.providers_summary`, and for each variant with the new fields `pqcota:jca.instance.detail` (JSON).
+- **The v2 content fingerprint** (`pqcota-snapshot-content/v2`, `history.ContentHashV2`). Every field carries its
+  length, so a value containing a separator cannot be mistaken for two values. It covers what v1 covers, plus the new
+  JCA fields. Records are ordered by comparing their fields one by one. Snapshots of the same content give the same
+  value whatever the input order, and different content gives different bytes. It is stored in `content_hash_v2` and
+  looked up with `ByContentHashV2`; rows stored before keep it empty.
+- **Keys no longer joined with `|`.**
+  - Normalization merges records by a key with one field per value, and `-diff` matches records by the same key. Two
+    records whose values joined with `|` gave the same string were merged before; they are now kept apart.
+  - The old content hash orders its records in a fixed way, so it no longer depends on the input order.
+  - The DOT graph of `pqcota-discover-view` draws each line once by the same kind of key.
+- **Tests.**
+  - The JDK and provider rules: the summaries in the table above, every value that separates variants, each self-
+    contradiction normalization refuses, the two ways of reading a version, the `-diff` of two snapshots that differ only
+    in a provider version (same ID, `changed`), and the export properties.
+  - The fingerprint and keys: values containing `|` kept apart, v2 independent of the order, a database written by
+    v0.28.0 opened and loaded by v0.29.0 (the column is added, old rows keep it empty, the first load stores one
+    snapshot and the second folds into it).
+  - Running JVMs: 14 JDK images (Temurin 8, 11, 17 and 21, Corretto, Zulu, Liberica, Debian, Semeru, Red Hat UBI and
+    SapMachine) were checked for how the release file and the running JVM report the JDK. The release files of the
+    Java 8 images lack keys that the others have, and the vendor differs on Temurin 8. In the images we checked, the
+    versions agreed wherever both had them; we do not assume this for others. With Java 8, 11, 17 and 21, a JVM read by
+    the static fallback, a release file changed after start, two JDK versions, Bouncy Castle 1.79 next to 1.85, and
+    attach next to the static fallback, the collector and the inventory gave the results in the table above.
+  - Mixed versions: every combination of the new and v0.28.0 agent and `pqcota-jvmscan` produced a result. The v0.28.0
+    programs were run against the new results and the stored snapshots, as described under Upgrading. A v0.29.0
+    `pqcota-inventory` on a database that has not been upgraded stopped and asked for `-init-schema`.
+  - Ten changes that each break one rule were checked against the tests. All were caught. Setting the ruleset version
+    back to v4 is caught only by the mixed-version test: the upgraded controller then reused the earlier observation,
+    and the versions stayed empty.
+
+### Fixed
+
+- **The JDK version of a JVM in a container was read from the scanner's file system.** *Which version it entered in:*
+  it was there in v0.10.0, the first release of the separate repositories. *What came out wrong:* when
+  `pqcota-jvmscan` ran outside the container, `-recon` showed the version of the JDK at the same path on the scanner's
+  side, or none if there was none (reproduced with v0.28.0: `99.0.0-host` and empty, for a JVM running 21.0.13). The
+  collection results did not carry this value before v0.29.0. The JDK release file is now always read through the
+  target process's root, and the reproduction gives 21.0.13 in both cases.
+- **The static fallback looked up `java.security` the same way.** If the same path existed on the scanner's side, it
+  read the scanner's file first. It now always reads through the target process's root. This was found by reading the
+  code and was not reproduced; see Not verified.
+
+### Not verified
+
+- **The static fallback in a container.** The `java.security` fix above is covered by a unit test of the path rule
+  only. Reading it from a JVM in a container was not run, before or after the fix.
+- **Whether attaching is possible** (`attachCapable`) is still decided by looking for the attach library in the
+  scanner's file system, the same kind of fault as the one fixed above. For a JVM in a container it can be judged by
+  the scanner's JDK. It only chooses which way to try first, and a failed attach falls back to the next way. It is
+  not changed in this release and was not tested.
+- **`pqcota-approve` on a plan whose actions use source evidence or a guide**, during a rollback (see Upgrading).
+
+### Compatibility
+
+- Fields, messages and an enum are added to the contract; nothing is removed or renumbered.
+- The ruleset version is `pqcota-enrich/v5`. Snapshots are folded by the v2 fingerprint; `history.ContentHashV1` and
+  `ByContentHashV1` are unchanged.
+- One column is added (`pqcota_snapshots.content_hash_v2`); no table is added, changed or removed.
+- Stored snapshots with the new fields cannot be read by v0.28.0 and earlier (see Rolling back).
+
+---
+
 ## v0.28.0 — A node's history can be restored from a kept copy (2026-12-20)
 
 **Goal** — a way to write a node's observation history back from a kept copy: when moving to a new database, or after

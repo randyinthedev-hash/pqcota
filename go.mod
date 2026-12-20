@@ -5,10 +5,10 @@ go 1.26.4
 toolchain go1.26.12
 
 require (
-	github.com/randyinthedev-hash/pqcota-common v0.28.0
-	github.com/randyinthedev-hash/pqcota-discovery v0.28.0
-	github.com/randyinthedev-hash/pqcota-inventory v0.28.0
-	github.com/randyinthedev-hash/pqcota-provisioning v0.28.0
+	github.com/randyinthedev-hash/pqcota-common v0.29.0
+	github.com/randyinthedev-hash/pqcota-discovery v0.29.0
+	github.com/randyinthedev-hash/pqcota-inventory v0.29.0
+	github.com/randyinthedev-hash/pqcota-provisioning v0.29.0
 )
 
 require gopkg.in/yaml.v3 v3.0.1
