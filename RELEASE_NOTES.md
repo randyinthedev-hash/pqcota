@@ -225,6 +225,27 @@ fingerprint, and the database gains one column.**
   - Sixteen changes that each break one rule were checked against the tests. All were caught. Setting the ruleset version
     back to v4 is caught only by the mixed-version test: the upgraded controller then reused the earlier observation,
     and the versions stayed empty.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.29.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.29.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.29.0, the pqcota-discovery tag commit and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.29.0` and
+    the tag commit `07f8fe7`. For six representative files, a copy with one byte changed, the `v0.28.0` tag and the
+    `v0.28.0` commit were each refused.
+- **The released programs on running JVMs.** The JVM checks above were run again with the released
+  `pqcota-jvmscan`, `pqcota-ingest`, `pqcota-inventory` and `collector.jar` (their SHA-256 matching the manifest): the
+  eleven cases with Java 8, 11, 17 and 21, the static fallback, the changed release file, a JVM whose JDK is not known,
+  two JDK versions, Bouncy Castle 1.79 next to 1.85, and attach next to the static fallback. The collected variants and
+  the inventory lines are the same as with the programs built for testing. The released `pqcota-jvmscan`, run outside
+  the container, reported the JDK version of the JVM inside it, 21.0.13, both with another release file at the same
+  path on its side and with none.
+- **The published modules with the restore and reference tests.** The `v0.29.0` modules of pqcota-inventory and
+  pqcota-provisioning, downloaded through the Go module proxy and checked against the checksum database, passed their
+  own tests of the `history` and `provisioning` packages with the in-memory store and PostgreSQL, including the restore
+  and reference tests above (111 passed, none failed or skipped).
 
 ### Fixed
 
@@ -241,7 +262,8 @@ fingerprint, and the database gains one column.**
 ### Not verified
 
 - **The static fallback in a container.** The `java.security` fix above is covered by a unit test of the path rule
-  only. Reading it from a JVM in a container was not run, before or after the fix.
+  and by JVMs in the same container as the scanner, where the target's root is the scanner's root. Reading it from a
+  JVM in another container was not run, before or after the fix.
 - **Whether attaching is possible** (`attachCapable`) is still decided by looking for the attach library in the
   scanner's file system, the same kind of fault as the one fixed above. For a JVM in a container it can be judged by
   the scanner's JDK. It only chooses which way to try first, and a failed attach falls back to the next way. It is
