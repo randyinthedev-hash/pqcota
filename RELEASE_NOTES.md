@@ -131,9 +131,20 @@ fingerprint, and the database gains one column.**
   - **A finding that has `|` in one of those parts gets a new ID**, in a new form (`pqcota-finding-id/v2`). Before, two
     different findings could get the same ID that way. Such a finding shows once as removed and added in `-diff`. A plan
     that names its old ID no longer finds it, so plan it again.
-- **The v1 content fingerprint is unchanged.** It is still computed and stored for every snapshot, and plans and other
-  references that hold a v1 value find their snapshot as before. The CBOM property `pqcota:snapshot.content_fingerprint`
-  is still v1; `pqcota:snapshot.content_fingerprint_v2` is added.
+- **The v1 content fingerprint is unchanged.** It is still computed and stored for every snapshot. The CBOM property
+  `pqcota:snapshot.content_fingerprint` is still v1; `pqcota:snapshot.content_fingerprint_v2` is added.
+- **Snapshot references in plans.** A content reference may now name `pqcota-snapshot-content/v2` as well as v1.
+  - A v2 reference finds only snapshots stored from v0.29.0 on, because earlier ones keep no v2 value.
+  - v1 covers less than v2, so after the upgrade one v1 value can match two snapshots of a node with different content.
+    `pqcota-provision --dsn` then **does not resolve** that reference: it names the snapshots on stderr, and the exit
+    status is 3, as for any unresolved reference. Before, it took the newest of them, which could be the other state.
+    Refer to such a snapshot by v2 or by its id.
+  - A v1 reference that matches several snapshots with the same content, such as the snapshot the first load after the
+    upgrade adds next to an older one, is not ambiguous and resolves to the newest, as before.
+- **Migration tools that restore history** should pass each snapshot's stored v2 fingerprint in the new
+  `RestoreInput.ContentHashV2`, read from the kept copy with `StoredFingerprints`. A tool written for v0.28.0 that
+  leaves it empty still restores; those snapshots are kept without v2, and the next load of each content adds one
+  snapshot, as after the upgrade.
 - **Go toolchain.** The published programs are built with Go 1.26.12, as in v0.28.0.
 
 ### Built
@@ -184,6 +195,11 @@ fingerprint, and the database gains one column.**
     records whose values joined with `|` gave the same string were merged before; they are now kept apart.
   - The old content hash orders its records in a fixed way, so it no longer depends on the input order.
   - The DOT graph of `pqcota-discover-view` draws each line once by the same kind of key.
+- **Restoring history with two fingerprints.** A restore now carries each snapshot's stored v2 fingerprint, checks it
+  against the content when it is given, and writes it as given, empty for a snapshot stored before v0.29.0. It refuses
+  a snapshot as a duplicate only where the original store would have folded it: by v2 when the record has a v2 value, by
+  v1 when it does not. So two snapshots with the same v1 and different v2 are each restored, and so are a snapshot from
+  before the upgrade and the same content stored by the first load after it.
 - **Tests.**
   - The JDK and provider rules: the summaries in the table above, every value that separates variants, each self-
     contradiction normalization refuses, the two ways of reading a version, the `-diff` of two snapshots that differ only
@@ -191,6 +207,12 @@ fingerprint, and the database gains one column.**
   - The fingerprint and keys: values containing `|` kept apart, v2 independent of the order, a database written by
     v0.28.0 opened and loaded by v0.29.0 (the column is added, old rows keep it empty, the first load stores one
     snapshot and the second folds into it).
+  - Restoring and references, with the in-memory store and PostgreSQL: two snapshots with the same v1 and different v2
+    restored separately, with later loads folding as on the original; a history across the upgrade restored with the
+    old row's v2 left empty; a duplicate by v2, a duplicate by v1 for a row without v2, and a wrong v2 each refused
+    without writing anything; an ambiguous v1 reference left unresolved with both snapshots named; v2 references
+    resolving each snapshot; a v1 reference to one content in two rows resolving to the newest; and a v2 reference to a
+    snapshot from before v0.29.0 not found, with the reason.
   - Running JVMs: 14 JDK images (Temurin 8, 11, 17 and 21, Corretto, Zulu, Liberica, Debian, Semeru, Red Hat UBI and
     SapMachine) were checked for how the release file and the running JVM report the JDK. The release files of the
     Java 8 images lack keys that the others have, and the vendor differs on Temurin 8. In the images we checked, the
@@ -200,7 +222,7 @@ fingerprint, and the database gains one column.**
   - Mixed versions: every combination of the new and v0.28.0 agent and `pqcota-jvmscan` produced a result. The v0.28.0
     programs were run against the new results and the stored snapshots, as described under Upgrading. A v0.29.0
     `pqcota-inventory` on a database that has not been upgraded stopped and asked for `-init-schema`.
-  - Ten changes that each break one rule were checked against the tests. All were caught. Setting the ruleset version
+  - Sixteen changes that each break one rule were checked against the tests. All were caught. Setting the ruleset version
     back to v4 is caught only by the mixed-version test: the upgraded controller then reused the earlier observation,
     and the versions stayed empty.
 
@@ -232,6 +254,9 @@ fingerprint, and the database gains one column.**
 - The ruleset version is `pqcota-enrich/v5`. Snapshots are folded by the v2 fingerprint; `history.ContentHashV1` and
   `ByContentHashV1` are unchanged.
 - One column is added (`pqcota_snapshots.content_hash_v2`); no table is added, changed or removed.
+- `history.RestoreInput` gains `ContentHashV2`. `history.SnapshotFingerprints` (`StoredFingerprints`) is added, and
+  `history.SnapshotLookupV2` has `ByContentHashV2` and `SnapshotsByContentHashV1`; both stores implement them.
+  `provisioning.ResolveReference` with a lookup that lacks `SnapshotLookupV2` leaves content references unresolved.
 - Stored snapshots with the new fields cannot be read by v0.28.0 and earlier (see Rolling back).
 
 ---
