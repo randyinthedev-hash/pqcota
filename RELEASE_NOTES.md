@@ -81,7 +81,10 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 >
 > **Two exit statuses change. Automation that stops on a non-zero status is affected.**
 >
-> - **0 to 3:** every JCA **config-only** action at L2 or L3. It cannot turn on a hybrid group.
+> - **0 to 3:** a plan that exited 0 on v0.29.1 and has a JCA **config-only** action at L2 or L3. On v0.29.1 such an
+>   action passed when the tool generated its fragment for a KEM target, or when its own fragment named a PQC group for
+>   the target. The action cannot turn on a hybrid group either way. Config-only actions that were already incomplete,
+>   such as those with a signature target, still exit 3.
 > - **3 to 0:** a JCA **provider injection** whose own fragment has its `jdk.tls.namedGroups` line commented out or
 >   naming only classical groups. If the plan has another blank, such as an empty slot, a placeholder class, no
 >   registration line or a missing hook, it still exits 3.
@@ -102,6 +105,12 @@ contract, the ruleset version, the fingerprints and the database are unchanged**
 - **The group line decided the verdict on JCA actions.** *Which version it entered in:* v0.29.1 for fragments that a
   plan carries. *What came out wrong:* the statuses listed at the top. The line no longer counts, whatever it says. The
   checks on the registration lines and on the target algorithm stay.
+
+- **The example script `verify-registration.sh` named the wrong provider for the target algorithm.** *Which version it
+  entered in:* v0.1.0. *What came out wrong:* it printed the last provider that registers the algorithm, not the one the
+  JVM selects, and mixed service types in one line. With BC in slot 2 on Temurin 21.0.13 it said SunJCE for ML-KEM, where
+  the JVM selects BC. It now lists each service type, asks the JVM's own API which provider is selected, and shows
+  separately which providers register it. Only the example is affected.
 
 ### What exit status 0 means for a provider injection
 
@@ -131,7 +140,12 @@ from the ClientHello.
 - **Slot 2 without the JAR:** on 17.0.19, 21.0.13, 24.0.2 and 25.0.5 no provider was left to generate RSA keys. On 8 and
   11 SunJSSE did it.
 
-We did not measure which group is negotiated with BCJSSE, or BCJSSE together with the FIPS provider (BCFIPS).
+**Not measured:**
+
+- which group is negotiated with BCJSSE;
+- BCJSSE together with the FIPS provider, including BCJSSE registered with the argument `fips:BCFIPS`. The notice about
+  BCJSSE without BC is not given when the fragment also specifies BCFIPS. **That the notice is absent does not show that
+  the combination works.** Check on the target JVM which provider serves the default TLS.
 
 ### Library
 
