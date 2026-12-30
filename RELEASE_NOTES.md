@@ -82,8 +82,10 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 >   ignores;
 > - **JCA:** has its `jdk.tls.namedGroups` line commented out or naming no group for the target; or, in a config-only
 >   action, has no such line;
-> - **JCA provider injection:** has no active `security.provider.<n>` line, leaves its only one empty, or still holds a
->   placeholder such as `<acme: …>` instead of a class name.
+> - **JCA provider injection:** has no active `security.provider.<n>` line, still holds a placeholder such as
+>   `<acme: …>` instead of a class name, or leaves any slot empty, even when other slots register a provider. The last
+>   value written for a slot counts. The JDK stops reading its provider list at an empty slot, so the warning names the
+>   lowest one.
 >
 > Before upgrading, run `pqcota-provision` of this version on the plans your automation uses and read stderr: each
 > warning names the action and the line. Correct the fragment, or pass `--allow-incomplete` where the setting is made
@@ -103,7 +105,8 @@ behaves differently; there is no order to upgrade in, and one release is five ta
     as having a placeholder. These now exit 0.
   - **Problems that were there, with status 0.** They are the cases listed at the top.
   - **The wrong slot.** `pqcota-provision` always said that `security.provider.2` is taken over, also when the fragment
-    registers the provider in slot 3. The notice now names the slots in the fragment. It does not change the status.
+    registers the provider in slot 3. The notice now names the slots in the fragment, without those after an empty
+    slot, which the JDK does not read. The notice does not change the status.
 - **An action at L1 got the same warnings, although L1 places no fragment.** The level is now decided for each action as
   the playbook decides it: the action's own `automation_level` first, then `--level`. An L1 action next to an L2 action
   on one node no longer counts as two different fragments. An L1 action that exited 3 only for this now exits 0.
@@ -129,8 +132,8 @@ again after that adds it back.
 
 ### Verified
 
-- We compared v0.29.0 and this version on 46 plans, each run in five ways (default, `--level l1`, `--level l3`,
-  `--rollback`, and `--rollback --level l1`): the playbooks were identical in all 230 runs, and so were the warnings and the
+- We compared v0.29.0 and this version on 52 plans, each run in five ways (default, `--level l1`, `--level l3`,
+  `--rollback`, and `--rollback --level l1`): the playbooks were identical in all 260 runs, and so were the warnings and the
   status of every rollback. The 14 example plans of the repository keep their status.
 - Tests cover each case above at L2 and at L1, a plan that mixes levels on one node, and the exit status of the built
   command.
