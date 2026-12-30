@@ -69,6 +69,82 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
+## v0.29.1 — Provisioning warnings read the config fragment that is placed (2026-12-30)
+
+> **`pqcota-provision` can now exit with status 3 for a plan that exited 0 on v0.29.0.** This concerns only plans that
+> carry their own config fragment (`config_artifact`) in an action at L2 or L3. **Automation that stops on a non-zero
+> status will stop on such a plan.** The playbook is still printed, and it is byte for byte the same as before.
+>
+> The status goes from 0 to 3 when the plan's own fragment:
+>
+> - **OpenSSL:** has its `Groups` line commented out, has none, or has one that offers no group for the target algorithm.
+>   That includes a group taken out again (`DEFAULT:-X25519MLKEM768`) and a list written with commas, which OpenSSL
+>   ignores;
+> - **JCA:** has its `jdk.tls.namedGroups` line commented out or naming no group for the target; or, in a config-only
+>   action, has no such line;
+> - **JCA provider injection:** has no active `security.provider.<n>` line, leaves its only one empty, or still holds a
+>   placeholder such as `<acme: …>` instead of a class name.
+>
+> Before upgrading, run `pqcota-provision` of this version on the plans your automation uses and read stderr: each
+> warning names the action and the line. Correct the fragment, or pass `--allow-incomplete` where the setting is made
+> somewhere else. That flag passes over every blank in the plan, not only this one.
+
+**Goal** — make the warnings of `pqcota-provision` describe the playbook it prints. When an action carries its own config
+fragment, the playbook places that text, but the warnings assumed the fragment the tool would have generated. **The
+playbook, the contract, the ruleset version, the fingerprints and the database are unchanged.** Only `pqcota-provision`
+behaves differently; there is no order to upgrade in, and one release is five tags, as before.
+
+### Fixed
+
+- **Four warnings did not read the fragment that is placed.** *Which version it entered in:* v0.1.0, and v0.7.0 for the
+  target algorithm warning. Exit status 3 came with v0.7.0. *What came out wrong,* in both directions:
+  - **Problems that were not there, with status 3.** A fragment that names a PQC group was reported as having its
+    `Groups` line commented out when the plan gave no `target_algorithm`. A fragment with a provider class was reported
+    as having a placeholder. These now exit 0.
+  - **Problems that were there, with status 0.** They are the cases listed at the top.
+  - **The wrong slot.** `pqcota-provision` always said that `security.provider.2` is taken over, also when the fragment
+    registers the provider in slot 3. The notice now names the slots in the fragment. It does not change the status.
+- **An action at L1 got the same warnings, although L1 places no fragment.** The level is now decided for each action as
+  the playbook decides it: the action's own `automation_level` first, then `--level`. An L1 action next to an L2 action
+  on one node no longer counts as two different fragments. An L1 action that exited 3 only for this now exits 0.
+
+### How a missing group line is judged
+
+We read the groups that real clients offer:
+
+| Client | Without the line | Verdict |
+|---|---|---|
+| OpenSSL 3.0.13 with oqsprovider | no hybrid group is offered | incomplete: the plan does not say which version the node runs |
+| OpenSSL 3.5.9 | X25519MLKEM768 is offered by default | the same, for the same reason |
+| JDK 21.0.13 and 25.0.5, the JDK's own TLS | the line has no effect in `java.security`; only the system property does | no warning for a provider injection |
+
+The order in an OpenSSL list was read the same way on 3.5.9: `-name` removes a group named before it, and naming the group
+again after that adds it back.
+
+### Library
+
+`pkg/provisioning` gains `TargetAlgorithmWarningsAt`, `ProviderClassWarningsAt`, `ProviderSlotWarningsAt` and
+`ConfigConflictWarningsAt`, which take the default level. The functions without `At` stay and use L2, the default of
+`--level`.
+
+### Verified
+
+- We compared v0.29.0 and this version on 46 plans, each run in five ways (default, `--level l1`, `--level l3`,
+  `--rollback`, and `--rollback --level l1`): the playbooks were identical in all 230 runs, and so were the warnings and the
+  status of every rollback. The 14 example plans of the repository keep their status.
+- Tests cover each case above at L2 and at L1, a plan that mixes levels on one node, and the exit status of the built
+  command.
+
+### Known, not changed here
+
+- **The JCA fragment that the tool generates also writes `jdk.tls.namedGroups` into `java.security`**, where the JDK's own
+  TLS does not read it (measured on 21.0.13 and 25.0.5). Set it as a system property (`-Djdk.tls.namedGroups=…`) until
+  this is changed. Registering the provider is not affected. Bouncy Castle's TLS (BCJSSE) was not measured.
+- The tool reads the lines of a fragment, not how it is loaded: it does not check that the sections of `openssl.cnf` refer to
+  one another, or what an `.include` brings in.
+
+---
+
 ## v0.29.0 — JCA observations carry the JDK version and each provider's version (2026-12-20)
 
 **Goal** — show which JDK and which provider versions a Java deployment runs, not only which providers are present
