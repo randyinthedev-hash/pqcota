@@ -171,6 +171,27 @@ from the ClientHello.
 - The rollback described at the top was carried out with Ansible on real files, for both kinds of JCA action.
 - The new generated fragments were loaded by new JVMs of the six Temurin versions above. The config-only fragment changed
   nothing, and the injection registered BC and left the groups of SunJSSE as they were.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.30.0` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.30.0 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.30.0, the pqcota-discovery tag commit `4f493ac` and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.30.0` and
+    the tag commit `4346be6`. For six representative files, a copy with one byte changed, the `v0.29.1` tag and the
+    `v0.29.1` commit were each refused.
+- **The released `pqcota-provision`.** The 260 runs and the 31 more plans above were repeated with the released v0.29.1 and
+  v0.30.0 programs, with the same results. So were the deployments and rollbacks with Ansible: the rollback of v0.30.0
+  left the file at the old shared path, and the rollback of the released v0.29.1 removed it.
+- **The released programs on running JVMs.** The fragments that the released program generates were loaded by the six
+  Temurin versions again, with the same results. The released `pqcota-jvmscan`, `pqcota-ingest`, `pqcota-inventory` and
+  `collector.jar` ran the eleven cases described under v0.29.0, with Java 8, 11, 17 and 21. The collected variants and the
+  inventory lines are the same as with v0.29.1.
+- **The published modules.** The `v0.30.0` modules of pqcota-inventory and pqcota-provisioning, downloaded through the Go
+  module proxy and checked against the checksum database, passed their own tests of the `history` and `provisioning`
+  packages with the in-memory store and PostgreSQL (119 passed, none failed or skipped). They include the test with the 16
+  stored fragments of published versions.
 
 ---
 
