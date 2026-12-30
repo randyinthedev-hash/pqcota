@@ -105,7 +105,12 @@ contract, the ruleset version, the fingerprints and the database are unchanged**
 - **The group line decided the verdict on JCA actions.** *Which version it entered in:* v0.29.1 for fragments that a
   plan carries. *What came out wrong:* the statuses listed at the top. The line no longer counts, whatever it says. The
   checks on the registration lines and on the target algorithm stay.
-
+- **The text about slot 2 promised too much.** *Which version it entered in:* v0.1.0. *What came out wrong:* the
+  injection fragment said that slot 2 makes PQC algorithms go to the new provider first, and the fragment, the notice on
+  stderr, the example output and the guide said that the services of the displaced provider move to the new one. Neither
+  holds in general. With BC 1.85 in slot 2 on Temurin 21.0.13, all three ML-DSA services came from SUN in slot 1, and no
+  provider was left for two of the 19 services of `SunRsaSign`. The text now says that the line takes over slot 2 and
+  that the selected provider depends on the algorithm and the service type.
 - **The example script `verify-registration.sh` named the wrong provider for the target algorithm.** *Which version it
   entered in:* v0.1.0. *What came out wrong:* it printed the last provider that registers the algorithm, not the one the
   JVM selects, and mixed service types in one line. With BC in slot 2 on Temurin 21.0.13 it said SunJCE for ML-KEM, where
@@ -157,9 +162,13 @@ from the ClientHello.
   `--level l1`, `--level l3`, `--rollback`, `--rollback --level l1`). Of the 260 runs, the playbook differs in 27, all
   from the 9 plans that place a generated JCA fragment, and only inside that fragment. All 104 rollback runs are the same
   byte for byte, with the same stderr and status. The exit status changes for two plans, as described at the top.
-- 26 more plans, run the same five ways, cover the statuses that must stay 3 (a commented or classical-only group line
+- 31 more plans, run the same five ways, cover the statuses that must stay 3 (a commented or classical-only group line
   together with an empty slot, a placeholder, no registration line, a signature target or missing hooks), fragments of
-  v0.29.1 stored in a plan, the BCJSSE notice, and the paths of the rollback described at the top.
+  v0.29.1 and v0.10.0 stored in a plan, the BCJSSE notice, and the paths of the rollback described at the top.
+- Stored fragments are recognised by the text that the published binaries produced. That text is the same in every
+  release from v0.7.2 to v0.10.0, and in every release from v0.10.1 to v0.29.1. Releases before v0.7.2 published no
+  control-side archive and were not checked. A stored fragment is placed byte for byte.
+- The rollback described at the top was carried out with Ansible on real files, for both kinds of JCA action.
 - The new generated fragments were loaded by new JVMs of the six Temurin versions above. The config-only fragment changed
   nothing, and the injection registered BC and left the groups of SunJSSE as they were.
 
