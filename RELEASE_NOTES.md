@@ -116,7 +116,7 @@ We read the groups that real clients offer:
 |---|---|---|
 | OpenSSL 3.0.13 with oqsprovider | no hybrid group is offered | incomplete: the plan does not say which version the node runs |
 | OpenSSL 3.5.9 | X25519MLKEM768 is offered by default | the same, for the same reason |
-| JDK 21.0.13 and 25.0.5, the JDK's own TLS | the line has no effect in `java.security`; only the system property does | no warning for a provider injection |
+| Temurin 8, 11, 17, 21, 24 and 25, the JDK's own TLS | the line has no effect in `java.security`, so leaving it out changes nothing. 25.0.5 offers X25519MLKEM768 without any setting; the others offer no hybrid group | no warning for a provider injection |
 
 The order in an OpenSSL list was read the same way on 3.5.9: `-name` removes a group named before it, and naming the group
 again after that adds it back.
@@ -138,8 +138,17 @@ again after that adds it back.
 ### Known, not changed here
 
 - **The JCA fragment that the tool generates also writes `jdk.tls.namedGroups` into `java.security`**, where the JDK's own
-  TLS does not read it (measured on 21.0.13 and 25.0.5). Set it as a system property (`-Djdk.tls.namedGroups=…`) until
-  this is changed. Registering the provider is not affected. Bouncy Castle's TLS (BCJSSE) was not measured.
+  TLS does not read it. **Moving the value to a system property is not a way around this.** We started a client of the JDK's
+  own TLS with the generated value, `-Djdk.tls.namedGroups=X25519MLKEM768,x25519`, and read the groups it offered:
+
+  | Temurin | Without any setting | With the system property |
+  |---|---|---|
+  | 1.8.0_492 | no hybrid group | TLS fails to initialise |
+  | 11.0.31, 17.0.19, 21.0.13, 24.0.2 | no hybrid group | only `x25519`: still no hybrid group, and the other classical groups are gone |
+  | 25.0.5 | X25519MLKEM768 and the classical groups | X25519MLKEM768 and `x25519` |
+
+  JDK 25.0.5 offers the hybrid group by default, so it needs neither. Registering the provider is not affected. Bouncy
+  Castle's TLS (BCJSSE) was not measured.
 - The tool reads the lines of a fragment, not how it is loaded: it does not check that the sections of `openssl.cnf` refer to
   one another, or what an `.include` brings in.
 
