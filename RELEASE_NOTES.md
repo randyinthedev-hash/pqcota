@@ -69,7 +69,7 @@ These are **boundaries**, not directions. Written down so no one waits for them.
 
 ---
 
-## v0.30.0 — JCA fragments no longer claim to set TLS groups (unreleased)
+## v0.30.0 — JCA fragments no longer claim to set TLS groups (2026-12-30)
 
 > **Before upgrading, keep the rollback playbooks you already have.** The generated JCA fragment has changed. On a node
 > where one JCA action uses a generated fragment and another carries its own `config_artifact`, the two were the same
