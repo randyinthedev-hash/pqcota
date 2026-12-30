@@ -137,6 +137,26 @@ again after that adds it back.
   status of every rollback. The 14 example plans of the repository keep their status.
 - Tests cover each case above at L2 and at L1, a plan that mixes levels on one node, and the exit status of the built
   command.
+- **Release assets** (checked after publishing):
+  - the checksums of all seven files in `SHA256SUMS` match, and the manifest matched the downloaded assets;
+  - the manifest names the five `v0.29.1` tag commits;
+  - all 46 programs are built with Go 1.26.12 and show the pqcota modules at v0.29.1 with `h1:` hashes and no
+    `replace`; `govulncheck -mode=binary` found no vulnerabilities in any of them;
+  - rebuilding the tag with the workflow's flags gave the same bytes for all 46 programs;
+  - `collector.jar` carries v0.29.1, the pqcota-discovery tag commit `b1ac9f5` and `dirty=false`;
+  - all 54 files passed attestation verification against the repository, the release workflow, `refs/tags/v0.29.1` and
+    the tag commit `9de6c65`. For six representative files, a copy with one byte changed, the `v0.29.0` tag and the
+    `v0.29.0` commit were each refused.
+- **The released `pqcota-provision`.** The 260 runs above were repeated with the released v0.29.0 and v0.29.1 programs: the
+  playbooks and the rollbacks were identical again. Every playbook, warning and status of the released v0.29.1 is the
+  same as from a build of its tag commit. For the plans with an empty provider slot, the warning names the lowest empty
+  slot and the registrations after it, and the notice lists only the slots before it.
+- **The released programs on running JVMs.** The released `pqcota-jvmscan`, `pqcota-ingest`, `pqcota-inventory` and
+  `collector.jar` ran the eleven cases described under v0.29.0, with Java 8, 11, 17 and 21. The collected variants and the
+  inventory lines are the same as with v0.29.0.
+- **The published modules.** The `v0.29.1` modules of pqcota-inventory and pqcota-provisioning, downloaded through the Go
+  module proxy and checked against the checksum database, passed their own tests of the `history` and `provisioning`
+  packages with the in-memory store and PostgreSQL (115 passed, none failed or skipped).
 
 ### Known, not changed here
 
