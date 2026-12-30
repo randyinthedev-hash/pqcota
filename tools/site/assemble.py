@@ -61,6 +61,8 @@ def discover(root, with_release_notes=False, lang="en"):
             if not f or (f == "RELEASE_NOTES.md" and not with_release_notes): continue
             # 판별 카탈로그는 싣지 않는다. 도구가 매니페스트·본문·예제의 원본 바이트를 해시로 대조하므로, 받는 곳은 태그의 소스다
             if repo == "pqcota" and f.startswith("docs/guides/catalog/"): continue
+            # 시험 자료 안의 설명은 문서가 아니다(Go가 testdata/를 패키지로 보지 않는 것과 같다)
+            if "testdata" in f.split("/")[:-1]: continue
             if f.endswith(".ko.md") != (lang == "ko"): continue      # 영어 트리는 *.md만, 한국어 트리는 *.ko.md만
             text = open(os.path.join(root, repo, f), encoding="utf-8").read()
             m = re.search(r"^#\s+(.+?)\s*$", text, re.M)
